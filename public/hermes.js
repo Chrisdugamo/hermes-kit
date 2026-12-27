@@ -1339,7 +1339,7 @@ ${task.context}` : "";
     na.busy = false;
     if (document.body.dataset.view === "new-agent") paintNewAgent();
   }
-  const kit = { view: null, open: null, copied: "", note: "", paste: false, text: "", busy: false, timer: 0, key: "", all: false };
+  const kit = { view: null, open: null, copied: "", bare: false, note: "", paste: false, text: "", busy: false, timer: 0, key: "", all: false };
   const KIT_FIGURE = {
     claude: (size) => figure("Claude", size + 6),
     chatgpt: (size) => `<img class="ga ga-static" src="/icons/chatgpt-figura.png" width="${size}" height="${size}" alt="" aria-hidden="true">`,
@@ -1396,20 +1396,34 @@ ${task.context}` : "";
     kit.key = key;
     paintKit();
   }
-  function copyAnd(text, url, mark) {
-    const old = () => {
-      const area = document.createElement("textarea");
-      area.value = text;
-      area.style.cssText = "position:fixed;opacity:0";
-      document.body.append(area);
-      area.select();
-      document.execCommand("copy");
-      area.remove();
-    };
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).catch(old);
-    else old();
-    if (url) window.open(url, "_blank", "noopener");
-    kit.copied = mark;
+  async function copyText(text) {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.readOnly = true;
+    area.style.cssText = "position:fixed;top:0;opacity:0";
+    document.body.append(area);
+    area.select();
+    area.setSelectionRange(0, text.length);
+    let done = false;
+    try {
+      done = document.execCommand("copy");
+    } catch {
+    }
+    area.remove();
+    if (done) return true;
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  async function copyAnd(text, url, mark) {
+    const done = await copyText(text);
+    if (done && url) window.open(url, "_blank", "noopener");
+    kit.copied = done ? mark : "";
+    kit.bare = !done && mark === "link";
+    kit.note = done ? "" : `Tu navegador no dej\xF3 copiar. ${kit.bare ? "Seleccion\xE1 el enlace y copialo vos." : "Prob\xE1 otra vez."}`;
     paintKit();
   }
   async function kitSend(path, body, method = "POST") {
@@ -1462,8 +1476,10 @@ ${task.context}` : "";
       const next = view.platforms.find((item) => item.id !== row.id && !kitDone(item));
       const waiting = `<p class="kit-wait"><i></i>${arrived ? `${esc(row.label)} ya lleg\xF3. Falta que se presente\u2026` : `Esperando a ${esc(row.label)}\u2026`}</p>`;
       const steps = `
-        ${step(1, !arrived, arrived, "Copi\xE1 tu enlace y abr\xED " + esc(row.label), `
-          <button type="button" class="kit-copy" data-kit="link">${ICON.copy}<span>${kit.copied === "link" ? "Copiado. Pegalo all\xE1" : "Copiar enlace y abrir"}</span></button>
+        ${step(1, !arrived, arrived, "Copi\xE1 este enlace y pegalo en " + esc(row.label), `
+          <div class="kit-link"><code>${esc(shownLink(row))}</code><button type="button" data-kit="link">${kit.copied === "link" ? `${ICON.check}<span>Copiado</span>` : `${ICON.copy}<span>Copiar</span>`}</button></div>
+          <p class="kit-hint">${row.keyed ? "Es la llave de tu Hermes: no se la pases a nadie." : "No lleva ninguna clave: solo abre cuando vos toc\xE1s \xABPermitir\xBB."}</p>
+          <button type="button" class="kit-copy" data-kit="visit">${ICON.link}<span>${esc(row.open)}</span></button>
           <ol>${row.clicks.map((line) => `<li>${esc(line)}</li>`).join("")}</ol>`)}
         ${step(2, arrived || kit.copied, introduced, "Mandale este mensaje", `
           <p>En un chat nuevo, para que se presente con su equipo.</p>
@@ -1481,7 +1497,7 @@ ${task.context}` : "";
         <button type="button" class="kit-swap" data-kit="swap">${kit.paste ? "Volver a los tres pasos" : "\xBFNo te aparece la opci\xF3n? Copiar y pegar"}</button>
         ${row.status === "lista" ? `<section class="kit-extra"><h3>Que trabaje sola <small>(opcional)</small></h3><p>Mandale este mensaje y va a revisar Hermes cada hora, sin que se lo pidas.</p><button type="button" class="kit-copy" data-kit="watch">${ICON.copy}<span>${kit.copied === "watch" ? "Copiado. Pegalo en el chat" : "Copiar mensaje y abrir chat"}</span></button></section>` : ""}
         <div class="na-actions">${introduced && next ? `<button type="button" class="na-main" data-open="${next.id}">Seguir con ${esc(next.label)}</button>` : `<button type="button" class="${introduced ? "na-main" : "na-ghost"}" data-kit="${introduced ? "go" : "list"}">${introduced ? "Ir a mi equipo" : "Lo hago despu\xE9s"}</button>`}</div>
-        ${row.link ? '<button type="button" class="kit-swap small" data-kit="renew">Cambiar el enlace</button>' : ""}</div>`;
+        ${row.link && (row.keyed || arrived) ? `<button type="button" class="kit-swap small" data-kit="renew">${row.keyed ? "Cambiar el enlace" : `Desconectar ${esc(row.label)}`}</button>` : ""}</div>`;
     }
     const top = kitScreen.querySelector(".hv-body")?.scrollTop || 0;
     kitScreen.innerHTML = `<div class="hv"><header class="hv-head">${view && !view.owner ? "" : `<button type="button" class="round hv-back" aria-label="Volver">${row ? ICON.back : ICON.close}</button>`}
@@ -1490,6 +1506,9 @@ ${task.context}` : "";
     kitScreen.querySelector(".hv-body").scrollTop = top;
     if (focused) kitScreen.querySelector('textarea, input[type="text"]')?.focus();
     bindKit(row);
+  }
+  function shownLink(row) {
+    return row.keyed && !kit.bare ? String(row.link || "").replace(/\/[^/]{20,}\/mcp$/, "/\u2022\u2022\u2022\u2022\u2022\u2022/mcp") : String(row.link || "");
   }
   function kitNotices() {
     const state2 = bridge()?.pushState?.();
@@ -1512,7 +1531,8 @@ ${task.context}` : "";
           paintKit();
         }
       }),
-      link: () => copyAnd(row.link, row.url, "link"),
+      link: () => copyAnd(row.link, null, "link"),
+      visit: () => window.open(row.url, "_blank", "noopener"),
       message: () => copyAnd(row.message, row.chat, "message"),
       watch: () => copyAnd(row.watch, row.chat, "watch"),
       ask: () => copyAnd(row.paste, row.chat, "ask"),
@@ -1543,13 +1563,13 @@ ${task.context}` : "";
         }, { once: true });
       },
       renew: () => {
-        if (window.confirm(`\xBFCambiar el enlace de ${row.label}? El de ahora deja de funcionar y hay que pegar el nuevo all\xE1.`)) kitSend("/api/kit/open", { platform: row.id, renew: true });
+        if (window.confirm(row.keyed ? `\xBFCambiar el enlace de ${row.label}? El de ahora deja de funcionar y hay que pegar el nuevo all\xE1.` : `\xBFDesconectar ${row.label}? Para volver a usarla hay que agregarla otra vez all\xE1.`)) kitSend("/api/kit/open", { platform: row.id, renew: true });
       }
     };
     kitScreen.querySelectorAll("[data-kit]").forEach((button) => button.addEventListener("click", () => go[button.dataset.kit]()));
     kitScreen.querySelectorAll("[data-open]").forEach((button) => {
       button.addEventListener("click", () => {
-        Object.assign(kit, { open: button.dataset.open, copied: "", note: "", paste: false, text: "" });
+        Object.assign(kit, { open: button.dataset.open, copied: "", bare: false, note: "", paste: false, text: "" });
         kitScreen.querySelector(".hv-body").scrollTop = 0;
         kitSend("/api/kit/open", { platform: kit.open });
       });

@@ -7,13 +7,14 @@ import { ARQUETIPO_MAX } from "./ficha.js";
 import { isManagerName, MANAGER_KEY, MANAGER_LABEL } from "./manager.js";
 import { MEMORY_TEXT_MAX, saveMemory } from "./memory.js";
 import { OWNER_MAX, ownerName, ownerSet, saveOwner } from "./perfil.js";
+import { forgetDoor, RESOURCE } from "./permiso.js";
 const INFO = {
   claude: {
     label: "Claude",
     main: MANAGER_LABEL,
     url: "https://claude.ai/customize/connectors",
     open: "Abrir conectores de Claude",
-    clicks: ["Toc\xE1 \xAB+ Add\xBB y despu\xE9s \xABAdd custom connector\xBB.", "Peg\xE1 el enlace y toc\xE1 \xABContinue\xBB.", "En \xABSign-in method\xBB eleg\xED \xABNo sign-in\xBB y toc\xE1 \xABAdd\xBB."],
+    clicks: ["Toc\xE1 \xAB+ A\xF1adir\xBB (\xAB+ Add\xBB) y despu\xE9s \xABA\xF1adir conector personalizado\xBB (\xABAdd custom connector\xBB).", "Peg\xE1 el enlace y toc\xE1 \xABContinuar\xBB (\xABContinue\xBB).", "En \xABM\xE9todo de inicio de sesi\xF3n\xBB eleg\xED \xABSin inicio de sesi\xF3n\xBB (\xABNo sign-in\xBB) y toc\xE1 \xABAgregar\xBB (\xABAdd\xBB). Si aparece \xABConectar\xBB, tocalo."],
     chat: "https://claude.ai/new",
     note: "Claude es la cabeza del equipo: reparte el trabajo y revisa lo que entregan los dem\xE1s. Con el plan gratis se puede tener un solo conector propio.",
     others: "Si ten\xE9s Proyectos en Claude que uso como agentes, incluilos tambi\xE9n."
@@ -23,9 +24,9 @@ const INFO = {
     main: "ChatGPT",
     url: "https://chatgpt.com/plugins",
     open: "Abrir plugins de ChatGPT",
-    clicks: ["Desde la computadora, toc\xE1 \xAB+\xBB y despu\xE9s \xABAdd custom MCP server\xBB.", "Nombre: Hermes. En \xABServer URL\xBB peg\xE1 el enlace.", "En \xABAuthentication\xBB eleg\xED \xABNo authentication\xBB, marc\xE1 que entend\xE9s y toc\xE1 \xABCreate as a plugin\xBB."],
+    clicks: ["Desde la computadora, toc\xE1 \xAB+\xBB y despu\xE9s \xABAgregar servidor MCP personalizado\xBB (\xABAdd custom MCP server\xBB).", "Nombre: Hermes. En la URL del servidor (\xABServer URL\xBB) peg\xE1 el enlace.", "Eleg\xED \xABSin autenticaci\xF3n\xBB (\xABNo authentication\xBB), marc\xE1 \xABEntiendo y quiero continuar\xBB y toc\xE1 \xABCrear como complemento\xBB (\xABCreate as a plugin\xBB).", "Instal\xE1 ese complemento. En el chat lo llam\xE1s escribiendo @Hermes."],
     chat: "https://chatgpt.com/",
-    note: "Depende de tu plan: en algunos ChatGPT solo deja leer, o no muestra la opci\xF3n. Si te pasa, us\xE1 \xABCopiar y pegar\xBB.",
+    note: "Depende de tu plan: OpenAI lo da completo en Business y Enterprise. En los dem\xE1s puede que solo lea, o que la opci\xF3n no aparezca. Si te pasa, us\xE1 \xABCopiar y pegar\xBB.",
     others: "Si sos un GPT o un Dot con nombre propio, presentate con ese nombre."
   },
   grok: {
@@ -33,7 +34,7 @@ const INFO = {
     main: "Grok Bot",
     url: "https://grok.com/connectors",
     open: "Abrir conectores de Grok",
-    clicks: ["Toc\xE1 \xABNew Connector\xBB y eleg\xED \xABCustom\xBB.", "Peg\xE1 el enlace.", "Guard\xE1. Si te pide autenticaci\xF3n, dejala vac\xEDa."],
+    clicks: ["Toc\xE1 \xABNew Connector\xBB y eleg\xED \xABCustom\xBB.", "Peg\xE1 el enlace.", "Toc\xE1 \xABAdd Connector\xBB y, si aparece \xABConnect\xBB, tambi\xE9n. Si te pide autenticaci\xF3n, dejala vac\xEDa."],
     chat: "https://grok.com/",
     note: "Si us\xE1s Grok Bot con varios agentes, mandale el mensaje al que los conoce a todos: los presenta de una vez, con su figura y su color.",
     others: "Si en Grok Bot tengo m\xE1s agentes, presentalos a todos en la misma llamada, cada uno con su figura (shape) y su color tal como est\xE1n en Grok Bot."
@@ -42,10 +43,10 @@ const INFO = {
     label: "Gemini",
     main: "Gemini",
     url: "https://gemini.google.com/apps",
-    open: "Abrir apps de Gemini",
-    clicks: ["Desde la computadora, busc\xE1 \xABCustom apps\xBB y toc\xE1 \xABAdd a custom app\xBB.", "Peg\xE1 el enlace y toc\xE1 \xABNext\xBB.", "Dej\xE1 cerradas las opciones avanzadas y termin\xE1."],
+    open: "Abrir conectores de Gemini",
+    clicks: ["Desde la computadora, agreg\xE1 una aplicaci\xF3n personalizada (\xABAdd a custom app\xBB).", "Peg\xE1 el enlace en \xABURL del servidor de MCP\xBB (\xABMCP server URL\xBB) y toc\xE1 \xABSiguiente\xBB (\xABNext\xBB). Lo dem\xE1s queda como est\xE1.", "Se abre una p\xE1gina de Hermes: toc\xE1 \xABPermitir\xBB."],
     chat: "https://gemini.google.com/app",
-    note: "Google lo est\xE1 abriendo de a poco: por ahora pide una cuenta personal, en ingl\xE9s y de Estados Unidos. Si no te aparece, us\xE1 \xABCopiar y pegar\xBB.",
+    note: "Google lo est\xE1 abriendo de a poco: pide una cuenta personal y tener encendido el historial de Gemini. Si no te aparece, us\xE1 \xABCopiar y pegar\xBB.",
     others: "Si sos un Gem con nombre propio, presentate con ese nombre."
   }
 };
@@ -68,6 +69,10 @@ function kitRoute(pathname) {
   const platform = KIT_PLATFORMS.find((row) => row === match?.[1]);
   return match && platform ? { platform, secret: match[2], file: match[3] ?? null } : null;
 }
+async function kitConnection(store, token, platform) {
+  const row = await connectionOf(store, platform);
+  return row ? { nonce: row.nonce, secret: secretOf(token, platform, row.nonce) } : null;
+}
 async function kitDoorOpens(store, token, platform, secret) {
   const row = await connectionOf(store, platform);
   if (!row) return false;
@@ -85,6 +90,7 @@ async function openConnection(store, rawPlatform, renew = false, now = /* @__PUR
   const row = await connectionOf(store, platform);
   if (row && !renew) return platform;
   if (row) await store.sql.run("DELETE FROM kit_connections WHERE platform = ?", [platform]);
+  if (platform === "gemini") await forgetDoor(store.sql);
   await store.sql.run("INSERT INTO kit_connections (platform, nonce, created_at, introduced_at, how) VALUES (?, ?, ?, ?, ?)", [
     platform,
     randomBytes(18).toString("base64url"),
@@ -330,7 +336,8 @@ async function kitView(store, token, origin) {
         label: info.label,
         status,
         already: status === "nueva" ? already[id] : "",
-        link: row ? `${origin}/ia/${id}/${secretOf(token, id, row.nonce)}/mcp` : null,
+        link: !row ? null : id === "gemini" ? `${origin}${RESOURCE}` : `${origin}/ia/${id}/${secretOf(token, id, row.nonce)}/mcp`,
+        keyed: id !== "gemini",
         url: info.url,
         open: info.open,
         clicks: info.clicks,
@@ -386,6 +393,7 @@ async function removeKitAgent(store, name) {
 export {
   PICTURE_MAX,
   introduce,
+  kitConnection,
   kitDoor,
   kitDoorOpens,
   kitIdentity,

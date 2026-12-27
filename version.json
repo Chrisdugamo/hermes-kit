@@ -1,8 +1,9 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "date": "2026-12-26",
   "changes": [
-    "«Mi arquetipo»: Claude aprende cómo te gusta trabajar y lo mejora cada semana. Solo lo ven vos y Claude.",
-    "Ya podés elegir Opus 5.6 y Sonnet 5.6."
+    "Gemini ya se puede conectar: pegás un enlace corto y tocás «Permitir».",
+    "En «Conectar tus IAs» ahora ves el enlace, y los pasos de Claude, ChatGPT y Grok están al día.",
+    "«Mi arquetipo» ahora también aprende cómo sos y en qué van tus proyectos, cada semana."
   ]
 }

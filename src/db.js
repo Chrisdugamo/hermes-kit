@@ -256,6 +256,14 @@ CREATE TABLE IF NOT EXISTS kit_connections (
   introduced_at TEXT,
   how TEXT
 );
+CREATE TABLE IF NOT EXISTS door_grants (
+  id_hash TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  nonce TEXT NOT NULL,
+  data TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS kit_agents (
   agent_key TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -556,6 +564,14 @@ CREATE TABLE IF NOT EXISTS kit_connections (
   last_seen_at text,
   introduced_at text,
   how text
+);
+CREATE TABLE IF NOT EXISTS door_grants (
+  id_hash text primary key,
+  kind text not null,
+  client_id text not null,
+  nonce text not null,
+  data text not null,
+  expires_at text not null
 );
 CREATE TABLE IF NOT EXISTS kit_agents (
   agent_key text primary key,

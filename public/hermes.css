@@ -1715,6 +1715,52 @@ body[data-view=kit] .kit-screen {
 .kit-paste .kit-copy {
   margin: 8px 0 10px;
 }
+.kit-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid #242321;
+  border-radius: 14px;
+  background: var(--box);
+}
+.kit-link code {
+  flex: 1;
+  min-width: 0;
+  color: var(--warm-text);
+  font:
+    13.5px/1.45 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+  -webkit-user-select: all;
+  user-select: all;
+}
+.kit-link button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #2a2926;
+  color: var(--warm-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kit-link svg {
+  width: 16px;
+  height: 16px;
+}
+.kit-step .kit-hint {
+  margin: 8px 0 14px;
+  font-size: 13px;
+}
 .kit-paste textarea {
   display: block;
   width: 100%;

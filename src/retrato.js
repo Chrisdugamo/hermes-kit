@@ -6,10 +6,12 @@ import { COSTA_RICA_OFFSET_MS } from "./faceid.js";
 import { MANAGER_LABEL } from "./manager.js";
 import { ownerName, saveSetting } from "./perfil.js";
 const SECTIONS = [
+  { id: "soy", label: "C\xF3mo soy", hint: "A qu\xE9 me dedico, qu\xE9 busco y qu\xE9 valoro al trabajar." },
   { id: "hablar", label: "C\xF3mo hablarme", hint: "Idioma, tono, largo, qu\xE9 quiero saber y qu\xE9 no." },
   { id: "gustos", label: "Lo que me gusta", hint: "Dise\xF1o, formas, colores, maneras de hacer las cosas." },
   { id: "evitar", label: "Lo que no hay que hacer", hint: "Lo que ya dije que no, o lo que me molest\xF3." },
   { id: "trabajo", label: "C\xF3mo trabajo y decido", hint: "Qu\xE9 apruebo yo, qu\xE9 se puede hacer sin preguntar, en qu\xE9 orden voy." },
+  { id: "proyectos", label: "Mis proyectos", hint: "Cada proyecto: qu\xE9 es, en qu\xE9 va y qu\xE9 quiero lograr." },
   { id: "ahora", label: "Lo que me importa ahora", hint: "En qu\xE9 ando estas semanas." }
 ];
 const SECTION_IDS = SECTIONS.map((row) => row.id);
@@ -71,8 +73,8 @@ async function reviewDue(store, now = Date.now()) {
   const last = await lastReview(store.sql);
   const asked = await setting(store.sql, "retrato_pedida");
   if (asked && (!last || asked > last.at)) return true;
-  if (last && now - Date.parse(last.at) < WEEK_MS) return false;
-  return await newMessages(store.sql, last?.upto ?? "") >= ENOUGH;
+  if (last) return now - Date.parse(last.at) >= WEEK_MS;
+  return await newMessages(store.sql, "") >= ENOUGH;
 }
 async function askReview(store, now = /* @__PURE__ */ new Date()) {
   await saveSetting(store.sql, "retrato_pedida", now.toISOString(), now);
@@ -118,6 +120,13 @@ async function theWeek(store) {
     said: all.slice(0, WEEK_LINES).reverse().map((row) => `${localDay(row.at)} \xB7 ${row.line}`),
     more: Math.max(0, all.length - WEEK_LINES)
   };
+}
+async function recentWork(store, now = Date.now()) {
+  const list = await store.sql.all(
+    "SELECT title, assignee, status, updated_at AS at FROM tasks WHERE updated_at > ? ORDER BY updated_at DESC LIMIT 60",
+    [new Date(now - 30 * 24 * 60 * 6e4).toISOString()]
+  );
+  return list.map((row) => `${localDay(row.at)} \xB7 ${row.assignee} \xB7 ${row.title.replace(/\s+/gu, " ").slice(0, 120)}${row.status === "done" ? "" : " (abierta)"}`);
 }
 async function saveReview(store, input, now = /* @__PURE__ */ new Date()) {
   const at = now.toISOString();
@@ -209,10 +218,12 @@ const HEAD_INSTRUCTIONS = [
   "Once a week you review it: check_inbox (or whoever wakes you) says when. Then call read_owner_week, compare it with what is there, and finish with save_owner_review."
 ].join("\n");
 const HOW_TO_REVIEW = [
+  "Go through every section, every week: what he is like to work with, how to talk to him, his tastes, what not to do, how he decides, his projects, and what he is on now. Add what is missing, correct what changed. In \xABsaid\xBB are his words, in \xABteam_work\xBB the work of the last month, and whoever woke you may give you notes from his Mac.",
+  'In "proyectos", one line per project with its name: what it is, how it is going and what he wants from it. Change that line when it moves on instead of adding another, and take it out when he drops it. In "soy", what he does and what he cares about when working, so that he would recognize himself in it: never a judgment nor a diagnosis.',
   "Look for what repeats, what he corrected, what he praised and what he sent back. One line per idea, in Spanish, short, about how to work for him, always in the third person so that nobody wonders who \xAByo\xBB is: \xABQuiere todo en espa\xF1ol, tambi\xE9n los avisos de avance\xBB.",
-  "Only what his own words show. If you are guessing, leave it out: a wrong line makes you worse. In why, a few of his words and the day, like \xAB26 de diciembre\xBB. The note is for him: talk to him directly, and use no word that says whether the owner is a man or a woman (\xABte molest\xF3\xBB, not \xABmolesto\xBB).",
+  "Only what his words, his work or those notes show. If you are guessing, leave it out: a wrong line makes you worse. In why, a few of his words and the day, like \xAB26 de diciembre\xBB, or \xABlo vi en su trabajo\xBB. The note is for him: talk to him directly, and use no word that says whether the owner is a man or a woman (\xABte molest\xF3\xBB, not \xABmolesto\xBB).",
   'Prefer changing a line to adding a similar one, and remove what stopped being true. Lines with by "dueno" are his: do not touch them. Do not bring back what he removed.',
-  "Only tastes and ways of working. Nothing about his health, money, family, religion, politics or private life, nothing about other people, and no passwords or addresses, even if he mentioned them.",
+  "Only tastes and ways of working. Nothing about his health, money, family, legal or tax matters, religion, politics or private life, and no passwords or addresses, even if he mentioned them. No names of other people: \xABsu equipo\xBB, \xABsus socios\xBB. The names of his AI agents are fine.",
   "A rule he states counts the first time: \xABno quiero\u2026\xBB, \xABsiempre\xBB, \xABnunca\xBB, \xABrecord\xE1 que\u2026\xBB. Every one of those must end up in a line.",
   "A request for one job often shows a taste: \xABhac\xE9 el \xEDcono m\xE1s peque\xF1o\xBB, \xABel fondo m\xE1s oscuro\xBB, \xABque sea m\xE1s simple\xBB. Keep the taste, said so that it helps with the next job, and not the errand. Leave out pure errands (\xABsubilo\xBB, \xABcre\xE1 los repositorios\xBB) and never write that you left something out.",
   'What he is busy with these weeks goes in "ahora", and leaves when it ends.'
@@ -253,7 +264,8 @@ function registerOwnerProfile(server, store, guard) {
         lines: all.filter((row) => !row.removed_at).map((row) => ({ id: row.id, section: row.section, text: row.text, by: row.by })),
         he_said_no_to: all.filter((row) => row.removed_at).map((row) => row.text),
         upto: week.upto,
-        said: week.said
+        said: week.said,
+        team_work: await recentWork(store)
       };
     })
   );
@@ -265,9 +277,9 @@ function registerOwnerProfile(server, store, guard) {
       inputSchema: {
         upto: z.string().min(10).max(40),
         note: z.string().trim().min(1).max(500),
-        add: z.array(z.object({ section: z.enum(SECTION_IDS), text: z.string().trim().min(1).max(LINE_MAX), why: z.string().trim().max(LINE_MAX).optional() })).max(30).optional(),
-        change: z.array(z.object({ id: z.number().int(), text: z.string().trim().min(1).max(LINE_MAX), why: z.string().trim().max(LINE_MAX).optional() })).max(30).optional(),
-        remove: z.array(z.number().int()).max(30).optional()
+        add: z.array(z.object({ section: z.enum(SECTION_IDS), text: z.string().trim().min(1).max(LINE_MAX), why: z.string().trim().max(LINE_MAX).optional() })).max(LINES_MAX).optional(),
+        change: z.array(z.object({ id: z.number().int(), text: z.string().trim().min(1).max(LINE_MAX), why: z.string().trim().max(LINE_MAX).optional() })).max(LINES_MAX).optional(),
+        remove: z.array(z.number().int()).max(LINES_MAX).optional()
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
     },

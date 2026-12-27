@@ -30,7 +30,9 @@ import { notifyAll, rememberHome, vapidKeys } from "./push.js";
 import { createMcpServer } from "./server.js";
 import { agentOptions, createAgent, removeAgent } from "./agents.js";
 import { requestRoutineChange } from "./routines.js";
-import { kitDoor, kitDoorOpens, kitIdentity, kitRoute, kitSeen, kitUploads, kitView, nameOwner, openConnection, pasteTeam, platformLabel, readPicture, registerIntroduce, setPicture } from "./kit.js";
+import { askPage, backPage, PAGE_HEADERS, stopPage } from "./permiso-pagina.js";
+import { challenge, decide, DOOR, keyOpens, metadata, readAsk, register, RESOURCE, ticket, ticketFits, trade } from "./permiso.js";
+import { kitConnection, kitDoor, kitDoorOpens, kitIdentity, kitRoute, kitSeen, kitUploads, kitView, nameOwner, openConnection, pasteTeam, platformLabel, readPicture, registerIntroduce, setPicture } from "./kit.js";
 import { newsFor } from "./news.js";
 import { addLine, answerHead, askReview, editLine, isHead, ownerDocument, removeLine } from "./retrato.js";
 import { loadOwner, ownerSet, perfil, personalize } from "./perfil.js";
@@ -302,6 +304,10 @@ async function handleRequest(req, res, store, token, clients) {
     sendJson(res, 405, { error: "method_not_allowed" });
     return;
   }
+  if (url.pathname.startsWith(`${DOOR}/`) || url.pathname.startsWith("/.well-known/oauth-")) {
+    await serveSignInDoor(req, res, url, store, token);
+    return;
+  }
   const dotHit = dotRoute(url.pathname);
   if (dotHit) {
     const dot = loadDot();
@@ -367,6 +373,76 @@ async function handleRequest(req, res, store, token, clients) {
     return;
   }
   await serveMcp(req, res, createMcpServer(store, { head: await isHead(store, req.headers["x-hermes-cabeza"]) }));
+}
+async function serveSignInDoor(req, res, url, store, token) {
+  const origin = publicOrigin(req);
+  const route = `${req.method} ${url.pathname}`;
+  const answer = (found) => sendJson(res, found.status, found.body, found.headers);
+  const page = (html, status = 200) => {
+    res.writeHead(status, PAGE_HEADERS);
+    res.end(html);
+  };
+  const about = metadata(url.pathname, origin);
+  if (about && req.method === "GET") {
+    sendJson(res, 200, about, { "cache-control": "no-cache" });
+    return;
+  }
+  const link = await kitConnection(store, token, "gemini");
+  if (url.pathname === RESOURCE) {
+    if (link && await keyOpens(store.sql, link.nonce, req.headers.authorization)) {
+      await serveKitDoor(req, res, store, token, { platform: "gemini", secret: link.secret, file: null });
+      return;
+    }
+    sendJson(res, 401, { error: "unauthorized" }, { "www-authenticate": challenge(origin, Boolean(req.headers.authorization)), "cache-control": "no-store" });
+    return;
+  }
+  if (route === `POST ${DOOR}/oauth/register`) {
+    const body = await readBody(req, 5e4).catch(() => null);
+    answer(await register(store.sql, body));
+    return;
+  }
+  if (route === `POST ${DOOR}/oauth/token`) {
+    const form2 = new URLSearchParams((await readRaw(req, 2e4)).toString("utf8"));
+    answer(await trade(store.sql, link?.nonce ?? null, form2, req.headers.authorization));
+    return;
+  }
+  if (url.pathname !== `${DOOR}/oauth/authorize` || req.method !== "GET" && req.method !== "POST") {
+    sendJson(res, 404, { error: "not_found" });
+    return;
+  }
+  const form = req.method === "POST" ? new URLSearchParams((await readRaw(req, 2e4)).toString("utf8")) : url.searchParams;
+  if (!ownerBrowser(req, token)) {
+    page(stopPage("Primero entr\xE1 a tu Hermes", "Este navegador todav\xEDa no abri\xF3 tu Hermes. Entr\xE1, dej\xE1 esa pesta\xF1a abierta y volv\xE9 a esta.", { href: "/dashboard", label: "Abrir Hermes" }), 401);
+    return;
+  }
+  if (!await panelOpen(req, store, token)) {
+    if (req.method === "GET") sendFaceIdDoor(res, true);
+    else page(stopPage("Se venci\xF3 tu Face ID", "Volv\xE9 a Gemini y agreg\xE1 la aplicaci\xF3n de nuevo."), 401);
+    return;
+  }
+  if (!link) {
+    page(stopPage("Falta un paso en Hermes", "Abr\xED Hermes, toc\xE1 \xABConectar tus IAs\xBB y despu\xE9s \xABGemini\xBB. Dejalo ah\xED y volv\xE9 a esta pesta\xF1a.", { href: "/dashboard", label: "Abrir Hermes" }), 409);
+    return;
+  }
+  if (req.method === "POST") {
+    form.set("response_type", "code");
+    form.set("code_challenge_method", "S256");
+  }
+  const asked = await readAsk(store.sql, form);
+  if (typeof asked === "string") {
+    page(stopPage("No se pudo conectar", asked), 400);
+    return;
+  }
+  if (req.method === "GET") {
+    page(askPage(`${DOOR}/oauth/authorize`, asked, ticket(token, link.nonce, asked)));
+    return;
+  }
+  if (!ticketFits(token, link.nonce, asked, form.get("sello") ?? "")) {
+    page(stopPage("No se pudo conectar", "Este pedido ya venci\xF3. Volv\xE9 a Gemini y agreg\xE1 la aplicaci\xF3n de nuevo."), 400);
+    return;
+  }
+  const yes = form.get("si") === "1";
+  page(backPage(await decide(store.sql, link.nonce, asked, yes), yes));
 }
 async function serveKitDoor(req, res, store, token, hit) {
   if (!await kitDoorOpens(store, token, hit.platform, hit.secret)) {
@@ -609,15 +685,15 @@ async function panelOpen(req, store, token) {
 async function serveFaceId(req, res, url, store) {
   const site = faceIdSite(publicOrigin(req));
   const pass = readCookie(req.headers.cookie, SESSION_COOKIE);
-  const challenge = readCookie(req.headers.cookie, CHALLENGE_COOKIE);
+  const challenge2 = readCookie(req.headers.cookie, CHALLENGE_COOKIE);
   const route = `${req.method} ${url.pathname.slice("/api/faceid/".length)}`;
   let reply;
   try {
     if (route === "GET status") reply = await faceIdStatus(store.sql, pass);
     else if (route === "POST add/options") reply = await addOptions(store.sql, site, pass);
-    else if (route === "POST add/verify") reply = await addVerify(store.sql, site, { pass, challenge }, await readBody(req, 64e3));
+    else if (route === "POST add/verify") reply = await addVerify(store.sql, site, { pass, challenge: challenge2 }, await readBody(req, 64e3));
     else if (route === "POST enter/options") reply = await enterOptions(store.sql, site);
-    else if (route === "POST enter/verify") reply = await enterVerify(store.sql, site, { challenge }, await readBody(req, 64e3));
+    else if (route === "POST enter/verify") reply = await enterVerify(store.sql, site, { challenge: challenge2 }, await readBody(req, 64e3));
     else reply = { status: 404, body: { error: "not_found" } };
   } catch (error) {
     if (!(error instanceof SyntaxError) && !(error instanceof Error && error.message === "body too large")) throw error;
@@ -630,7 +706,7 @@ async function serveFaceId(req, res, url, store) {
   });
   res.end(JSON.stringify(reply.body));
 }
-function sendFaceIdDoor(res) {
+function sendFaceIdDoor(res, stay = false) {
   const body = `<!doctype html>
 <html lang="es">
   <head>
@@ -677,7 +753,7 @@ function sendFaceIdDoor(res) {
         note.hidden = true;
         try {
           await window.TalkFaceId.enter();
-          location.replace('/dashboard');
+          ${stay ? "location.reload()" : "location.replace('/dashboard')"};
         } catch (error) {
           note.textContent = error.message;
           note.hidden = false;
