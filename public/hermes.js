@@ -889,6 +889,32 @@ ${task.context}` : "";
       window.alert(`No pude crear la carpeta. ${error.message}`);
     }
   }
+  async function loadSeats() {
+    const before = JSON.stringify(meet.seats);
+    let seats;
+    try {
+      [{ seats = [] }] = await Promise.all([api("/api/meetings/seats"), bridge()?.reloadBots()]);
+    } catch (error) {
+      if (meet.seats) return false;
+      throw error;
+    }
+    if (JSON.stringify(seats) === before) return false;
+    meet.seats = seats;
+    const here = /* @__PURE__ */ new Set(["Claude", ...seats.map((seat) => seat.agent)]);
+    [meet.picked, ns.picked].forEach((picked) => picked.forEach((name) => {
+      if (!here.has(name)) picked.delete(name);
+    }));
+    return true;
+  }
+  function keepWriting(selector, paint) {
+    const { activeElement: was } = document;
+    const at = was?.matches?.(selector) ? [was.selectionStart, was.selectionEnd] : null;
+    paint();
+    if (!at) return;
+    const box = document.querySelector(selector);
+    box?.focus();
+    box?.setSelectionRange(...at);
+  }
   async function newSession() {
     leaveSession();
     leaveMeeting();
@@ -897,21 +923,20 @@ ${task.context}` : "";
     toggleDrawer(false);
     paintSide();
     paintNewSession();
-    const loads = [];
+    const first = !ns.options || !meet.seats;
+    const loads = [loadSeats()];
     if (!ns.options) loads.push(api("/api/sessions/options").then((data) => {
       ns.options = data;
     }));
-    if (!meet.seats) loads.push(api("/api/meetings/seats").then((data) => {
-      meet.seats = data.seats || [];
-    }));
-    if (!loads.length) return;
+    let changed = false;
     try {
-      await Promise.all(loads);
+      [changed] = await Promise.all(loads);
     } catch (error) {
       ns.note = error.message;
     }
-    if (document.body.dataset.view === "new-session") paintNewSession();
-    nsScreen.querySelector("#ns-text")?.focus();
+    if (!first && !changed) return;
+    if (document.body.dataset.view === "new-session") keepWriting("#ns-text", paintNewSession);
+    if (first) nsScreen.querySelector("#ns-text")?.focus();
   }
   function nsReady() {
     return ns.text.trim().length > 0 && !ns.busy;
@@ -939,7 +964,7 @@ ${task.context}` : "";
     const folderName = state.folders.find((row) => row.id === folder)?.name || "Sin carpeta";
     const pill = (kind, icon, text, aria) => `<button type="button" class="ns-chip" data-chip="${kind}" aria-haspopup="menu" aria-label="${esc(aria)}: ${esc(text)}" title="${esc(aria)}">${icon}<span>${esc(text)}</span>${ICON.chevron}</button>`;
     const leadPlatform = seats.find((seat) => seat.agent === lead.agent)?.platform;
-    const fixedBy = { ChatGPT: "ChatGPT", Codex: "Codex", Claude: "su ficha" }[leadPlatform] || "Grok Bot";
+    const fixedBy = { ChatGPT: "ChatGPT", Codex: "Codex", Claude: "su ficha", Gemini: "Gemini" }[leadPlatform] || "Grok Bot";
     const settingsRow = `<div class="ns-settings" role="group" aria-label="Ajustes de la sesi\xF3n">
         ${lead.claude && options ? pill("workdir", ICON.dir, workdir || "Elegir carpeta", "Carpeta de trabajo") : ""}
         ${lead.claude && options ? pill("place", place2 === "web" ? ICON.cloud : ICON.laptop, place2 === "web" ? "Web" : "Local", "D\xF3nde trabaja Claude") : ""}
@@ -1206,12 +1231,14 @@ ${task.context}` : "";
     event.preventDefault();
     openCard(actor.dataset.name);
   });
-  const na = { options: null, program: "chatgpt", name: "", about: "", arquetipo: "", model: "sonnet", workdir: "", busy: false, note: "", done: null };
+  const na = { options: null, program: "chatgpt", name: "", about: "", arquetipo: "", model: "sonnet", workdir: "", busy: false, note: "", done: null, timer: 0, looking: false };
   const NA_FIGURE = {
     chatgpt: () => '<img class="ga ga-codex ga-static" src="/icons/codex-figura.png" width="48" height="48" alt="" aria-hidden="true">',
     grok: () => figure("Elon Bot", 48),
-    claude: () => figure("Claude", 54)
+    claude: () => figure("Claude", 54),
+    gemini: () => bridge()?.gemini(46) || ""
   };
+  const NA_WITH = { chatgpt: "con Codex", claude: "con Claude Code", gemini: "con la app de Gemini" };
   async function newAgent() {
     leaveSession();
     leaveMeeting();
@@ -1221,15 +1248,38 @@ ${task.context}` : "";
     toggleDrawer(false);
     paintSide();
     paintNewAgent();
-    if (!na.options) {
-      try {
-        na.options = await api("/api/agents/options");
-      } catch (error) {
-        na.note = error.message;
-      }
-      if (document.body.dataset.view === "new-agent") paintNewAgent();
+    const before = JSON.stringify(na.options);
+    try {
+      na.options = await api("/api/agents/options");
+      if (!na.options.programs.some((row) => row.id === na.program)) na.program = na.options.programs[0]?.id || "chatgpt";
+    } catch (error) {
+      na.note = error.message;
     }
-    naScreen.querySelector("#na-name")?.focus();
+    if (document.body.dataset.view !== "new-agent") return;
+    if (JSON.stringify(na.options) !== before || na.note) {
+      const typing = naScreen.contains(document.activeElement) ? document.activeElement.id : "";
+      if (typing) keepWriting(`#${typing}`, paintNewAgent);
+      else paintNewAgent();
+    }
+    if (!naScreen.contains(document.activeElement)) naScreen.querySelector("#na-name")?.focus();
+  }
+  function waitAgent() {
+    clearInterval(na.timer);
+    na.timer = setInterval(async () => {
+      if (document.body.dataset.view !== "new-agent" || na.done?.via !== "chat" || na.done.here) {
+        clearInterval(na.timer);
+        return;
+      }
+      if (document.hidden || na.looking) return;
+      na.looking = true;
+      await loadSeats().catch(() => false);
+      na.looking = false;
+      const here = (meet.seats || []).find((seat) => plain(seat.agent) === plain(na.done?.name));
+      if (!here || !na.done) return;
+      na.done.here = true;
+      na.done.name = here.agent;
+      if (document.body.dataset.view === "new-agent") paintNewAgent();
+    }, 2500);
   }
   function naReady() {
     return !na.busy && na.name.trim().length >= 2 && na.about.trim().length > 0;
@@ -1241,31 +1291,46 @@ ${task.context}` : "";
     let body;
     if (na.done) {
       const done = na.done;
-      body = done.program === "grok" ? `<div class="na-done"><div class="na-done-fig">${NA_FIGURE.grok()}</div>
+      const where = programs.find((row) => row.id === done.program)?.label || "";
+      const nowWhat = '<div class="na-actions"><button type="button" class="na-ghost" data-na="card">Ver su ficha</button><button type="button" class="na-main" data-na="chat">Escribirle</button></div>';
+      if (done.via === "chat") body = done.here ? `<div class="na-done"><div class="na-done-fig">${figure(done.name, 72)}</div>
+            <h2>\xAB${esc(done.name)}\xBB ya est\xE1 en el equipo</h2>
+            <p>Trabaja dentro de tu ${esc(where)}: contesta cuando ${esc(where)} revisa Hermes, en su tarea programada o cuando se lo ped\xEDs.</p>${nowWhat}</div>` : `<div class="na-done"><div class="na-done-fig">${KIT_FIGURE[done.program](72)}</div>
+            <h2>Falta un paso en ${esc(where)}</h2>
+            <p>Copi\xE1 este mensaje y pegalo en tu chat de ${esc(where)}. Desde ah\xED suma a \xAB${esc(done.name)}\xBB a tu equipo.</p>
+            <button type="button" class="kit-copy" data-na="message">${ICON.copy}<span>${done.copied ? "Copiado. Pegalo en el chat" : "Copiar mensaje y abrir chat"}</span></button>
+            ${na.note ? `<p class="hm-error na-error" role="alert">${esc(na.note)}</p><textarea class="hm-field na-raw" readonly rows="7" aria-label="Mensaje para copiar">${esc(done.message)}</textarea>` : ""}
+            <p class="kit-wait na-wait"><i></i>Esperando a \xAB${esc(done.name)}\xBB\u2026</p>
+            <div class="na-actions"><button type="button" class="na-ghost" data-na="again">Crear otro</button></div></div>`;
+      else body = done.via === "elon" ? `<div class="na-done"><div class="na-done-fig">${NA_FIGURE.grok()}</div>
             <h2>Se lo ped\xED a Elon Bot</h2>
             <p>Va a crear a \xAB${esc(done.name)}\xBB en Grok Bot. Aparece aqu\xED, con la figura que le d\xE9 Grok, cuando Elon Bot mande la lista de agentes.</p>
             <div class="na-actions"><button type="button" class="na-ghost" data-na="again">Crear otro</button><button type="button" class="na-main" data-na="task">Ver la tarjeta</button></div></div>` : `<div class="na-done"><div class="na-done-fig">${figure(done.name, 72)}</div>
             <h2>\xAB${esc(done.name)}\xBB ya est\xE1 en el equipo</h2>
-            <p>Lo despierta tu Mac ${done.program === "chatgpt" ? "con Codex" : "con Claude Code"} y contesta al momento, mientras la Mac est\xE1 despierta. Escribile en el chat o elegilo en una sesi\xF3n nueva.</p>
-            <div class="na-actions"><button type="button" class="na-ghost" data-na="card">Ver su ficha</button><button type="button" class="na-main" data-na="chat">Escribirle</button></div></div>`;
+            <p>Lo despierta tu Mac ${NA_WITH[done.program]} y contesta al momento, mientras la Mac est\xE1 despierta. Escribile en el chat o elegilo en una sesi\xF3n nueva.</p>${nowWhat}</div>`;
+    } else if (options && !programs.length) {
+      body = `<div class="na-done">
+          <h2>Primero conect\xE1 una IA</h2>
+          <p>Tus agentes trabajan dentro de Claude, ChatGPT, Grok o Gemini. Cuando conectes la primera, los vas a poder crear ac\xE1.</p>
+          <div class="na-actions"><button type="button" class="na-main" data-na="kit">Conectar tus IAs</button></div></div>`;
     } else {
       const program = (row) => `<button type="button" class="ns-agent na-program${row.id === na.program ? " on" : ""}" data-program="${row.id}" aria-pressed="${row.id === na.program}">
-          <span class="ns-fig">${NA_FIGURE[row.id]()}${row.id === na.program ? `<span class="ns-check" aria-hidden="true">${ICON.check}</span>` : ""}</span>
+          <span class="ns-fig">${row.via === "chat" ? KIT_FIGURE[row.id](48) : NA_FIGURE[row.id]()}${row.id === na.program ? `<span class="ns-check" aria-hidden="true">${ICON.check}</span>` : ""}</span>
           <span class="ns-name">${esc(row.label)}</span></button>`;
       const models = (options?.models || []).map((row) => `<button type="button" class="hm-chip${row.id === na.model ? " on" : ""}" data-model="${row.id}" aria-pressed="${row.id === na.model}"><span>${esc(row.label)}</span></button>`).join("");
-      const example = { chatgpt: "Ej.: Pixel", grok: "Ej.: Mareas", claude: "Ej.: Redactor" }[na.program];
+      const example = { chatgpt: "Ej.: Pixel", grok: "Ej.: Mareas", claude: "Ej.: Redactor", gemini: "Ej.: Explorador" }[na.program];
       body = `
-        <div class="ns-agents na-programs" role="group" aria-label="De qu\xE9 programa">${programs.length ? programs.map(program).join("") : `<p class="hm-muted">${esc(na.note || "Cargando\u2026")}</p>`}</div>
+        <div class="ns-agents na-programs" style="--programs:${programs.length || 4}" role="group" aria-label="De qu\xE9 programa">${programs.length ? programs.map(program).join("") : `<p class="hm-muted">${esc(na.note || "Cargando\u2026")}</p>`}</div>
         ${current ? `<p class="na-note">${esc(current.note)}</p>` : ""}
         <div class="na-form">
           <label class="na-field"><span>Nombre</span><input id="na-name" type="text" maxlength="60" autocomplete="off" placeholder="${example}" value="${esc(na.name)}"></label>
           <label class="na-field"><span>Qu\xE9 hace</span><textarea id="na-about" rows="2" maxlength="600" placeholder="En una o dos l\xEDneas: para qu\xE9 lo vas a usar">${esc(na.about)}</textarea></label>
           <label class="na-field"><span>Arquetipo <small>(opcional)</small></span><textarea id="na-arq" rows="3" maxlength="4000" placeholder="C\xF3mo quer\xE9s que trabaje. Lo pod\xE9s cambiar despu\xE9s en su ficha.">${esc(na.arquetipo)}</textarea></label>
-          ${na.program === "claude" && models ? `<div class="na-field"><span>Modelo</span><div class="na-models">${models}</div></div>` : ""}
-          ${na.program !== "grok" && options ? `<div class="na-field"><span>Carpeta de trabajo <small>(opcional)</small></span><div><button type="button" class="ns-chip" data-chip="workdir" aria-haspopup="menu">${ICON.dir}<span>${esc(na.workdir || "Ninguna")}</span>${ICON.chevron}</button></div></div>` : ""}
+          ${current?.via === "mac" && na.program === "claude" && models ? `<div class="na-field"><span>Modelo</span><div class="na-models">${models}</div></div>` : ""}
+          ${current?.via === "mac" ? `<div class="na-field"><span>Carpeta de trabajo <small>(opcional)</small></span><div><button type="button" class="ns-chip" data-chip="workdir" aria-haspopup="menu">${ICON.dir}<span>${esc(na.workdir || "Ninguna")}</span>${ICON.chevron}</button></div></div>` : ""}
         </div>
         ${na.note && programs.length ? `<p class="hm-error na-error" role="alert">${esc(na.note)}</p>` : ""}
-        <div class="na-actions"><button type="button" class="na-main" data-na="create"${naReady() ? "" : " disabled"}>${na.busy ? "Creando\u2026" : na.program === "grok" ? "Ped\xEDrselo a Elon Bot" : "Crear agente"}</button></div>`;
+        <div class="na-actions"><button type="button" class="na-main" data-na="create"${naReady() ? "" : " disabled"}>${na.busy ? "Creando\u2026" : { elon: "Ped\xEDrselo a Elon Bot", chat: "Preparar el mensaje" }[current?.via] || "Crear agente"}</button></div>`;
     }
     naScreen.innerHTML = `<div class="hv">
       <header class="hv-head"><button type="button" class="round hv-back" aria-label="Volver">${ICON.close}</button>
@@ -1310,6 +1375,14 @@ ${task.context}` : "";
       na.done = null;
       paintNewAgent();
     });
+    naScreen.querySelector('[data-na="kit"]')?.addEventListener("click", openKit);
+    naScreen.querySelector('[data-na="message"]')?.addEventListener("click", async () => {
+      const done = await copyText(na.done.message);
+      na.done.copied = done;
+      na.note = done ? "" : "Tu navegador no dej\xF3 copiar. Seleccion\xE1 el mensaje y copialo vos.";
+      if (done) window.open(na.done.chat, "_blank", "noopener");
+      paintNewAgent();
+    });
     naScreen.querySelector('[data-na="task"]')?.addEventListener("click", () => showSession(na.done.task));
     naScreen.querySelector('[data-na="card"]')?.addEventListener("click", () => openCard(na.done.name));
     naScreen.querySelector('[data-na="chat"]')?.addEventListener("click", () => {
@@ -1327,7 +1400,8 @@ ${task.context}` : "";
         method: "POST",
         body: { program: na.program, name: na.name.trim(), about: na.about.trim(), arquetipo: na.arquetipo.trim(), model: na.model, workdir: na.workdir || null }
       });
-      na.done = made.program === "grok" ? { program: "grok", name: na.name.trim(), task: made.task.id } : { program: made.program, name: made.agent.name };
+      na.done = { via: made.via, program: made.program, name: made.agent?.name || na.name.trim(), task: made.task?.id, message: made.message, chat: made.chat };
+      if (made.via === "chat") waitAgent();
       na.name = "";
       na.about = "";
       na.arquetipo = "";
@@ -1798,14 +1872,14 @@ ${task.context}` : "";
     toggleDrawer(false);
     paintSide();
     paintMeeting();
-    if (!meet.seats) {
-      try {
-        meet.seats = (await api("/api/meetings/seats")).seats || [];
-      } catch (error) {
-        meet.note = error.message;
-      }
-      if (meet.mode === "new") paintMeeting();
+    let changed = false;
+    try {
+      changed = await loadSeats();
+    } catch (error) {
+      meet.note = error.message;
+      changed = true;
     }
+    if (changed && meet.mode === "new") keepWriting("#hm-topic", paintMeeting);
   }
   function paintMeeting() {
     if (meet.mode === "new") paintNewMeeting();
@@ -2102,6 +2176,13 @@ ${task.context}` : "";
     }
   };
   window.addEventListener("focus", loadFolders);
+  window.addEventListener("hermes-unlocked", loadFolders);
+  window.addEventListener("hermes-unlocked", async () => {
+    const changed = await loadSeats().catch(() => false);
+    if (!changed) return;
+    if (document.body.dataset.view === "new-session") keepWriting("#ns-text", paintNewSession);
+    else if (document.body.dataset.view === "meeting" && meet.mode === "new") keepWriting("#hm-topic", paintMeeting);
+  });
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) loadFolders();
   });

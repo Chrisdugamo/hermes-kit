@@ -11,6 +11,7 @@ const SESSION_COOKIE = "talk_ai_faceid";
 const CHALLENGE_COOKIE = "talk_ai_faceid_challenge";
 const COSTA_RICA_OFFSET_MS = 6 * 60 * 6e4;
 const CHALLENGE_TTL_MS = 5 * 6e4;
+const PASS_IDLE_MS = 5 * 6e4;
 const ENABLED_CACHE_MS = 1e4;
 const USER_ID = new TextEncoder().encode("talk-ai-panel");
 function faceIdSite(origin) {
@@ -45,16 +46,17 @@ function endOfDayCostaRica(now) {
   const local = new Date(now - COSTA_RICA_OFFSET_MS);
   return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + 1) + COSTA_RICA_OFFSET_MS;
 }
+const PASS = "pass-5m";
 async function passCookie(sql, site, now) {
-  const until = String(endOfDayCostaRica(now));
-  const value = `${until}.${sign(await secretOf(sql), `pass|${until}`)}`;
+  const until = String(Math.min(now + PASS_IDLE_MS, endOfDayCostaRica(now)));
+  const value = `${until}.${sign(await secretOf(sql), `${PASS}|${until}`)}`;
   return cookie(SESSION_COOKIE, value, Math.ceil((Number(until) - now) / 1e3), site.secure);
 }
 async function hasPass(sql, value, now = Date.now()) {
   if (!value) return false;
   const [until, mac, extra] = value.split(".");
   if (extra !== void 0 || !until || !mac || !/^\d{13}$/u.test(until) || Number(until) <= now) return false;
-  return sameText(mac, sign(await secretOf(sql), `pass|${until}`));
+  return sameText(mac, sign(await secretOf(sql), `${PASS}|${until}`));
 }
 async function faceIdOn(sql, now = Date.now()) {
   const cached = enabled.get(sql);
@@ -93,6 +95,14 @@ function transportsOf(row) {
 }
 const NEED_PASS = "Para sumar Face ID en este aparato, entr\xE1 primero con Face ID desde uno que ya lo tenga.";
 const EXPIRED = "La verificaci\xF3n venci\xF3. Toc\xE1 el bot\xF3n otra vez.";
+async function keepPass(sql, site, pass, now = Date.now()) {
+  if (!await faceIdOn(sql, now)) return { status: 200, body: { on: false } };
+  if (!await hasPass(sql, pass, now)) return { status: 401, body: { error: "faceid_required", message: "Entr\xE1 con Face ID." } };
+  return { status: 200, body: { on: true }, cookies: [await passCookie(sql, site, now)] };
+}
+function dropPass(site) {
+  return cookie(SESSION_COOKIE, "", 0, site.secure);
+}
 async function faceIdStatus(sql, pass, now = Date.now()) {
   const rows = await passkeys(sql);
   return {
@@ -211,9 +221,11 @@ async function listPasskeys(sql) {
 export {
   CHALLENGE_COOKIE,
   COSTA_RICA_OFFSET_MS,
+  PASS_IDLE_MS,
   SESSION_COOKIE,
   addOptions,
   addVerify,
+  dropPass,
   endOfDayCostaRica,
   enterOptions,
   enterVerify,
@@ -221,6 +233,7 @@ export {
   faceIdSite,
   faceIdStatus,
   hasPass,
+  keepPass,
   listPasskeys,
   resetFaceId
 };

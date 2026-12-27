@@ -23,7 +23,9 @@ import {
   faceIdOn,
   faceIdSite,
   faceIdStatus,
+  dropPass,
   hasPass,
+  keepPass,
   SESSION_COOKIE
 } from "./faceid.js";
 import { notifyAll, rememberHome, vapidKeys } from "./push.js";
@@ -416,7 +418,7 @@ async function serveSignInDoor(req, res, url, store, token) {
     return;
   }
   if (!await panelOpen(req, store, token)) {
-    if (req.method === "GET") sendFaceIdDoor(res, true);
+    if (req.method === "GET") sendFaceIdDoor(res, { stay: true });
     else page(stopPage("Se venci\xF3 tu Face ID", "Volv\xE9 a Gemini y agreg\xE1 la aplicaci\xF3n de nuevo."), 401);
     return;
   }
@@ -652,6 +654,7 @@ async function serveDotUpload(req, res, url, store, origin) {
 function escapeHtmlText(value) {
   return value.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;").replace(/"/gu, "&quot;");
 }
+const OPENED_JUST_NOW = "try { if (sessionStorage.getItem('hermes-adentro') !== '1') location.replace('/dashboard?entrar=1'); } catch { /* Storage blocked. */ }";
 async function serveDashboard(req, res, url, store, token) {
   const queryToken = url.searchParams.get("token");
   if (queryToken && safeEqual(queryToken, token)) {
@@ -671,8 +674,13 @@ async function serveDashboard(req, res, url, store, token) {
     sendFaceIdDoor(res);
     return;
   }
-  const whose = JSON.stringify({ owner: ownerSet(), chat: perfil().chat }).replace(/</gu, "\\u003c");
-  const page = readFileSync(join(PUBLIC_DIR, "dashboard.html"), "utf8").replace("</head>", () => `  <script>window.hermesDe = ${whose};<\/script>
+  const faceid = await faceIdOn(store.sql);
+  if (faceid && url.searchParams.has("entrar")) {
+    sendFaceIdDoor(res, { cookies: [dropPass(faceIdSite(publicOrigin(req)))] });
+    return;
+  }
+  const whose = JSON.stringify({ owner: ownerSet(), chat: perfil().chat, faceid }).replace(/</gu, "\\u003c");
+  const page = readFileSync(join(PUBLIC_DIR, "dashboard.html"), "utf8").replace("</head>", () => `  <script>window.hermesDe = ${whose};${faceid ? OPENED_JUST_NOW : ""}<\/script>
   </head>`);
   res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" });
   res.end(page);
@@ -690,6 +698,7 @@ async function serveFaceId(req, res, url, store) {
   let reply;
   try {
     if (route === "GET status") reply = await faceIdStatus(store.sql, pass);
+    else if (route === "POST keep") reply = await keepPass(store.sql, site, pass);
     else if (route === "POST add/options") reply = await addOptions(store.sql, site, pass);
     else if (route === "POST add/verify") reply = await addVerify(store.sql, site, { pass, challenge: challenge2 }, await readBody(req, 64e3));
     else if (route === "POST enter/options") reply = await enterOptions(store.sql, site);
@@ -706,9 +715,9 @@ async function serveFaceId(req, res, url, store) {
   });
   res.end(JSON.stringify(reply.body));
 }
-function sendFaceIdDoor(res, stay = false) {
+function sendFaceIdDoor(res, options = {}) {
   const body = `<!doctype html>
-<html lang="es">
+<html lang="es" data-door="faceid">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -718,52 +727,19 @@ function sendFaceIdDoor(res, stay = false) {
     <meta name="apple-mobile-web-app-title" content="Hermes" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/hermes-180.png" />
-    <style>
-      * { box-sizing: border-box; }
-      html, body { margin: 0; height: 100%; background: #000000; color: #f5f5f5; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif; }
-      main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 24px; text-align: center; }
-      .door { width: 100%; max-width: 360px; display: flex; flex-direction: column; align-items: center; }
-      .face { width: 72px; height: 72px; color: #f5f5f5; }
-      h1 { margin: 24px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -0.03em; }
-      .lead { margin: 12px 0 0; font-size: 15px; line-height: 1.5; color: rgba(245, 245, 245, 0.74); }
-      .note { margin: 20px 0 0; width: 100%; padding: 14px 16px; border-radius: 16px; background: rgba(224, 168, 46, 0.14); font-size: 14px; line-height: 1.45; color: #f0cf8a; text-align: left; }
-      button { margin-top: 32px; width: 100%; height: 54px; border: 0; border-radius: 999px; background: #f5f5f5; color: #111; font: inherit; font-size: 16px; font-weight: 600; }
-      button:disabled { opacity: 0.6; }
-    </style>
+    <style>html, body { margin: 0; height: 100%; background: #000000; color: #f5f5f5; font-family: -apple-system, sans-serif; }</style>
   </head>
   <body>
-    <main>
-      <div class="door">
-        <svg class="face" viewBox="0 0 72 72" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 20V12a8 8 0 0 1 8-8h8M52 4h8a8 8 0 0 1 8 8v8M68 52v8a8 8 0 0 1-8 8h-8M20 68h-8a8 8 0 0 1-8-8v-8" />
-          <path d="M24 26v5M48 26v5M36 26v14h-3M26 48c6 5 14 5 20 0" />
-        </svg>
-        <h1>Hermes</h1>
-        <p class="lead">Entr\xE1 con Face ID. Te lo pide una vez al d\xEDa.</p>
-        <p class="note" id="note" role="alert" hidden></p>
-        <button type="button" id="enter">Entrar con Face ID</button>
-      </div>
-    </main>
+    <noscript>Para entrar con Face ID, este navegador tiene que permitir JavaScript.</noscript>
     <script src="/faceid.js"><\/script>
-    <script>
-      const button = document.getElementById('enter');
-      const note = document.getElementById('note');
-      button.addEventListener('click', async () => {
-        button.disabled = true;
-        note.hidden = true;
-        try {
-          await window.TalkFaceId.enter();
-          ${stay ? "location.reload()" : "location.replace('/dashboard')"};
-        } catch (error) {
-          note.textContent = error.message;
-          note.hidden = false;
-          button.disabled = false;
-        }
-      });
-    <\/script>
+    <script>window.TalkFaceId.lock(() => ${options.stay ? "location.reload()" : "location.replace('/dashboard')"});<\/script>
   </body>
 </html>`;
-  res.writeHead(401, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+  res.writeHead(401, {
+    "content-type": "text/html; charset=utf-8",
+    "cache-control": "no-store",
+    ...options.cookies ? { "set-cookie": options.cookies } : {}
+  });
   res.end(body);
 }
 async function serveEvents(req, res, store, clients) {

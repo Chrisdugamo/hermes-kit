@@ -3,21 +3,49 @@ import { currentBots, listHermesAgents, normalizeBotName } from "./bots.js";
 import { isDot, isElonName, loadDot, offLimits, shortName } from "./dot.js";
 import { BoardError } from "./errors.js";
 import { ARQUETIPO_MAX } from "./ficha.js";
-import { removeKitAgent } from "./kit.js";
+import { loadChatWebhook } from "./chat-webhook.js";
+import { connectedPlatforms, newAgentMessage, platformLabel, removeKitAgent } from "./kit.js";
 import { isDuetName, isManagerName } from "./manager.js";
 import { allWorkdirs, MODELS, pendingWorkdirs } from "./sessions.js";
-import { ownerName } from "./perfil.js";
+import { ownerName, saveSetting } from "./perfil.js";
+const PROGRAMS = ["chatgpt", "grok", "claude", "gemini"];
+const ENGINE = { chatgpt: "codex", claude: "claude", gemini: "gemini" };
 const AGENT_NAME_MAX = 60;
 const AGENT_ABOUT_MAX = 600;
 const NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} ._'-]*$/u;
 const ELON = "Elon Bot";
+const MAC_SETTING = "mac_seen";
+const MAC_NOTE_EVERY_MS = 60 * 6e4;
+async function noteMac(store, now = /* @__PURE__ */ new Date()) {
+  const last = await store.sql.one("SELECT value FROM kit_settings WHERE name = ?", [MAC_SETTING]);
+  if (last && now.getTime() - Date.parse(last.value) < MAC_NOTE_EVERY_MS) return;
+  await saveSetting(store.sql, MAC_SETTING, now.toISOString(), now);
+}
+async function waysIn(store, env = process.env) {
+  const mac = Boolean(await store.sql.one("SELECT value FROM kit_settings WHERE name = ?", [MAC_SETTING]));
+  const elon = loadChatWebhook(env) !== null;
+  const connected = await connectedPlatforms(store);
+  const ways = /* @__PURE__ */ new Map();
+  for (const id of PROGRAMS) {
+    if (id === "grok" ? elon : mac) ways.set(id, id === "grok" ? "elon" : "mac");
+    else if (connected.has(id)) ways.set(id, "chat");
+  }
+  return ways;
+}
 async function agentOptions(store, env = process.env) {
+  const ways = await waysIn(store, env);
+  const all = [
+    { id: "chatgpt", label: "ChatGPT", note: "Lo despierta tu Mac con Codex, con tu plan de ChatGPT. Contesta al momento y hace im\xE1genes." },
+    { id: "grok", label: "Grok", note: "Se lo pido a Elon Bot: lo crea en Grok Bot y aparece aqu\xED cuando mande la lista de agentes." },
+    { id: "claude", label: "Claude", note: "Lo despierta tu Mac con Claude Code, con tu plan de Claude. Contesta al momento." },
+    { id: "gemini", label: "Gemini", note: "Lo despierta tu Mac con la app de Gemini, con tu plan de Google. Contesta al momento y busca en internet; no hace im\xE1genes." }
+  ];
   return {
-    programs: [
-      { id: "chatgpt", label: "ChatGPT", note: "Lo despierta tu Mac con Codex, con tu plan de ChatGPT. Contesta al momento y hace im\xE1genes." },
-      { id: "grok", label: "Grok", note: "Se lo pido a Elon Bot: lo crea en Grok Bot y aparece aqu\xED cuando mande la lista de agentes." },
-      { id: "claude", label: "Claude", note: "Lo despierta tu Mac con Claude Code, con tu plan de Claude. Contesta al momento." }
-    ],
+    programs: all.flatMap((row) => {
+      const via = ways.get(row.id);
+      if (!via) return [];
+      return [{ ...row, via, note: via === "chat" ? `Trabaja dentro de tu ${row.label}. Hermes te da el mensaje para sumarlo: lo peg\xE1s all\xE1 y aparece ac\xE1.` : row.note }];
+    }),
     models: MODELS.map((row) => ({ id: row.id, label: row.label })),
     workdirs: await allWorkdirs(store.sql, env),
     pending: await pendingWorkdirs(store.sql)
@@ -53,14 +81,20 @@ async function saveArquetipo(store, name, text, at) {
   await store.sql.run("INSERT INTO agent_archetypes (agent_key, agent, body, updated_at) VALUES (?, ?, ?, ?)", [normalizeBotName(name), name, text, at]);
 }
 async function createAgent(store, input, now = /* @__PURE__ */ new Date()) {
-  const program = input.program === "chatgpt" || input.program === "claude" || input.program === "grok" ? input.program : null;
-  if (!program) throw new BoardError("invalid_input", "Eleg\xED de qu\xE9 programa es el agente: ChatGPT, Grok o Claude.");
+  const program = PROGRAMS.find((id) => id === input.program);
+  if (!program) throw new BoardError("invalid_input", "Eleg\xED de qu\xE9 programa es el agente: ChatGPT, Grok, Claude o Gemini.");
   const name = cleanName(input.name);
   const about = cleanText(input.about, AGENT_ABOUT_MAX, "Lo que hace");
   if (!about) throw new BoardError("invalid_input", "Cont\xE1 en una l\xEDnea qu\xE9 hace el agente.");
   const arquetipo = cleanText(input.arquetipo, ARQUETIPO_MAX, "El arquetipo");
   await mustBeFree(store, name);
   const at = now.toISOString();
+  const via = (await waysIn(store)).get(program);
+  if (!via) throw new BoardError("invalid_input", `Todav\xEDa no hay qui\xE9n despierte a un agente de ${platformLabel(program)} en este Hermes. Primero conect\xE1 ${platformLabel(program)} en \xABConectar tus IAs\xBB.`);
+  if (via === "chat") {
+    await saveArquetipo(store, name, arquetipo, at);
+    return { via, program, name, ...newAgentMessage(program, { name, about, arquetipo }) };
+  }
   if (program === "grok") {
     const { task } = await store.createTask({
       title: `Crear el agente \xAB${name}\xBB en Grok Bot`,
@@ -86,9 +120,9 @@ async function createAgent(store, input, now = /* @__PURE__ */ new Date()) {
       task_id: task.id,
       created_at: task.created_at
     });
-    return { program, task, notified: sent ? sent.ok : false };
+    return { via: "elon", program, task, notified: sent ? sent.ok : false };
   }
-  const engine = program === "chatgpt" ? "codex" : "claude";
+  const engine = ENGINE[program];
   let model = null;
   if (engine === "claude") model = MODELS.find((row) => row.id === input.model)?.id ?? "sonnet";
   const asked = typeof input.workdir === "string" ? input.workdir.trim() : "";
@@ -100,7 +134,7 @@ async function createAgent(store, input, now = /* @__PURE__ */ new Date()) {
   await saveArquetipo(store, name, arquetipo, at);
   const agent = await findHermesAgent(store.sql, name);
   if (!agent) throw new BoardError("invalid_input", "El agente no qued\xF3 guardado.");
-  return { program, agent };
+  return { via: "mac", program, agent };
 }
 async function removeAgent(store, rawName) {
   const agent = await findHermesAgent(store.sql, String(rawName ?? ""));
@@ -129,5 +163,6 @@ export {
   agentOptions,
   createAgent,
   macWork,
+  noteMac,
   removeAgent
 };

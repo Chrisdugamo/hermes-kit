@@ -1,9 +1,9 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "date": "2026-12-26",
   "changes": [
-    "Gemini ya se puede conectar: pegás un enlace corto y tocás «Permitir».",
-    "En «Conectar tus IAs» ahora ves el enlace, y los pasos de Claude, ChatGPT y Grok están al día.",
-    "«Mi arquetipo» ahora también aprende cómo sos y en qué van tus proyectos, cada semana."
+    "Face ID se pide cada vez que abrís Hermes, y al volver después de 5 minutos. Ya no una vez al día.",
+    "«Nuevo agente» muestra solo las IAs que ya conectaste, Gemini incluida, y te da el mensaje listo para sumarlo desde ahí.",
+    "Un agente nuevo sale en «Nueva sesión» y en «Reunión» apenas las abrís, sin recargar la página."
   ]
 }

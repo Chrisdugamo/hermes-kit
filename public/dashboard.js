@@ -1599,7 +1599,7 @@ function chatTargets() {
   });
   if (!list.length) list.push({ to: "Claude", label: "Claude", hint: "La cabeza del equipo" });
   Object.keys(botKits).filter((key) => botKits[key] && botNames[key]).forEach((key) => list.push({ to: botNames[key], label: labelOf(botNames[key]), hint: "Lo lee cuando revisa Hermes" }));
-  Object.keys(botKinds).filter((key) => (botKinds[key] === "codex" || botKinds[key] === "claude") && botNames[key] && !botKits[key]).forEach((key) => list.push({ to: botNames[key], label: labelOf(botNames[key]), hint: "Lo despierta tu Mac al momento" }));
+  Object.keys(botKinds).filter((key) => ["codex", "claude", "gemini"].includes(botKinds[key]) && botNames[key] && !botKits[key]).forEach((key) => list.push({ to: botNames[key], label: labelOf(botNames[key]), hint: "Lo despierta tu Mac al momento" }));
   return list;
 }
 function chatTarget() {
@@ -1921,6 +1921,11 @@ async function pullBoard() {
   const whole = !net.rev || !lastSnapshot || performance.now() - net.fullAt > 2e4;
   const response = await fetch(whole ? "/api/board" : `/api/board?rev=${encodeURIComponent(net.rev)}`, { cache: "no-store" });
   if (response.status === 401) {
+    const why = await response.json().catch(() => ({}));
+    if (why.error === "faceid_required" && window.TalkFaceId) {
+      window.TalkFaceId.lock();
+      throw new Error("auth");
+    }
     let last = 0;
     try {
       last = Number(sessionStorage.getItem("talk-ai-door") || 0);
@@ -1966,7 +1971,7 @@ function listen() {
 }
 function startPolling() {
   const tick = () => {
-    if (document.hidden || net.busy) return;
+    if (document.hidden || net.busy || window.TalkFaceId?.locked()) return;
     if (net.stream && performance.now() - net.streamAt < 2500) return;
     net.busy = true;
     pullBoard().catch(() => {
@@ -1979,6 +1984,7 @@ function startPolling() {
   window.setInterval(tick, 1e3);
   window.addEventListener("pageshow", tick);
   window.addEventListener("focus", tick);
+  window.addEventListener("hermes-unlocked", tick);
   window.setInterval(paintLivePill, 1e3);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) tick();
@@ -2171,8 +2177,8 @@ const FACE_LATER = "talk-ai-faceid-later";
 function paintFace(state, detail) {
   if (!faceDialog) return;
   const copy = {
-    ask: ["Proteg\xE9 Hermes con Face ID: aunque alguien consiga tu enlace, sin tu cara no entra. Te lo pide una vez al d\xEDa.", "Ahora no"],
-    on: ["Face ID qued\xF3 activado. Hermes te lo va a pedir la primera vez que entres cada d\xEDa.", "Listo"]
+    ask: ["Proteg\xE9 Hermes con Face ID: aunque alguien consiga tu enlace, sin tu cara no entra. Te lo pide cada vez que entr\xE1s.", "Ahora no"],
+    on: ["Face ID qued\xF3 activado. Hermes te lo va a pedir cada vez que lo abras, y al volver despu\xE9s de 5 minutos.", "Listo"]
   }[state];
   faceDialog.dataset.state = state;
   faceText.textContent = copy[0];
@@ -2288,6 +2294,7 @@ if (DEMO) {
   }).finally(() => {
     listen();
     startPolling();
+    window.TalkFaceId?.watch();
     loadBots().finally(hideSplash);
   });
 }

@@ -11,7 +11,7 @@ import { markWorkdirMade, readSettings } from "./sessions.js";
 import { CONSULTA_INSTRUCTIONS, MEETING_MANAGER_INSTRUCTIONS, registerTeamTools } from "./team-tools.js";
 import { ACTOR_STATUSES, PRIORITIES, STATUSES, UPDATE_STATUSES } from "./types.js";
 import { notifyAgent } from "./agent-notify.js";
-import { macWork } from "./agents.js";
+import { macWork, noteMac } from "./agents.js";
 import { askHead, HEAD_INSTRUCTIONS, registerOwnerProfile, reviewDue } from "./retrato.js";
 import { listOf, ownerName, perfil, untouchable } from "./perfil.js";
 const VERSION = "1.0.0";
@@ -407,11 +407,12 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
     "mac_agents_work",
     {
       title: "Work for the Mac agents",
-      description: `For the script on Owner's Mac (herramientas/agentes_mac.py), not for agents. The agents Owner created in Hermes that the Mac runs with Codex or Claude Code (name, program, model, workdir, about, arquetipo), and the cards waiting for them (status open). Messages from Owner to them come from get_chat with to "all".`,
+      description: `For the script on Owner's Mac (herramientas/agentes_mac.py), not for agents. The agents Owner created in Hermes that the Mac runs with Codex, Claude Code or Gemini (name, program, model, workdir, about, arquetipo), and the cards waiting for them (status open). Messages from Owner to them come from get_chat with to "all".`,
       inputSchema: {},
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     },
     async () => guard(async () => {
+      await noteMac(store);
       const work = await macWork(store);
       return {
         summary: `${work.agents.length} agent(s) on the Mac, ${work.tasks.length} card(s) waiting.`,

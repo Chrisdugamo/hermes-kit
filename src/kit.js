@@ -100,6 +100,10 @@ async function openConnection(store, rawPlatform, renew = false, now = /* @__PUR
   ]);
   return platform;
 }
+async function connectedPlatforms(store) {
+  const rows = await store.sql.all("SELECT platform FROM kit_connections WHERE first_seen_at IS NOT NULL", []);
+  return new Set(rows.map((row) => row.platform));
+}
 async function kitIdentity(store, platform, soy) {
   const mine = (await listKitAgents(store.sql)).filter((agent) => agent.platform === platform);
   const wanted = normalizeBotName(soy ?? "");
@@ -135,7 +139,9 @@ function tidyName(raw) {
 async function introduce(store, platform, agents, how, now = /* @__PURE__ */ new Date()) {
   const at = now.toISOString();
   const result = { added: [], updated: [], already: [] };
-  const mainAt = Math.max(0, agents.findIndex((agent) => agent.main));
+  const said = agents.findIndex((agent) => agent.main);
+  const hasMain = platform === "claude" ? Boolean((await connectionOf(store, platform))?.introduced_at) : (await listKitAgents(store.sql)).some((row2) => row2.platform === platform && row2.main);
+  const mainAt = said >= 0 ? said : hasMain ? -1 : 0;
   for (const [index, agent] of agents.slice(0, INTRODUCED_MAX).entries()) {
     const main = index === mainAt;
     let name = tidyName(agent.name);
@@ -167,7 +173,7 @@ async function introduce(store, platform, agents, how, now = /* @__PURE__ */ new
         await store.sql.run("UPDATE kit_agents SET agent_key = ?, name = ?, main = ?, about = ?, shape = ?, color = ?, routines = ?, updated_at = ? WHERE agent_key = ?", [
           normalizeBotName(name),
           name,
-          main ? 1 : 0,
+          main || said < 0 && mine.main ? 1 : 0,
           about,
           agent.shape ? look?.shape ?? null : mine.shape,
           agent.color ? look?.color ?? null : mine.color,
@@ -297,6 +303,17 @@ function connectMessage(platform) {
     `3. Despu\xE9s llam\xE1 a check_inbox y contame en una l\xEDnea que ya est\xE1s conectada.`
   ].join("\n");
 }
+function newAgentMessage(platform, agent) {
+  const message = [
+    `Us\xE1 el conector \xABHermes\xBB. Quiero sumar a mi equipo un agente nuevo: \xAB${agent.name}\xBB.`,
+    `Qu\xE9 hace: ${agent.about}`,
+    ...agent.arquetipo ? [`C\xF3mo quiero que trabaje: ${agent.arquetipo}`] : [],
+    `1. Llam\xE1 a introduce_team con dos agentes: vos primero, con main true y el nombre que ya us\xE1s en Hermes, y despu\xE9s \xAB${agent.name}\xBB, con ese nombre exacto y lo que hace.`,
+    `2. Desde ahora, cuando revises Hermes, revis\xE1 tambi\xE9n su bandeja: check_inbox con soy: \xAB${agent.name}\xBB. Lo que le pidan, hacelo como \xE9l y contestalo firmando con ese mismo soy.`,
+    "3. Si ten\xE9s una tarea programada que revisa Hermes, sumale el punto 2. Despu\xE9s contame en una l\xEDnea que ya est\xE1."
+  ].join("\n");
+  return { message, chat: INFO[platform].chat };
+}
 function pasteMessage(platform) {
   const grok = platform === "grok";
   const shape = { agents: [{ name: "tu nombre", main: true, about: "qu\xE9 hac\xE9s para m\xED", instructions: "c\xF3mo te ped\xED que trabajes", knows: "lo que sab\xE9s de mis proyectos", ...grok ? { shape: "star", color: "violet" } : {}, routines: [{ name: "qu\xE9 hac\xE9s solo", when: "cu\xE1ndo", on: true }] }] };
@@ -392,6 +409,7 @@ async function removeKitAgent(store, name) {
 }
 export {
   PICTURE_MAX,
+  connectedPlatforms,
   introduce,
   kitConnection,
   kitDoor,
@@ -402,6 +420,7 @@ export {
   kitUploads,
   kitView,
   nameOwner,
+  newAgentMessage,
   openConnection,
   pasteTeam,
   platformLabel,

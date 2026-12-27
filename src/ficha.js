@@ -81,7 +81,7 @@ async function agentCard(store, rawName) {
   const own = await findHermesAgent(store.sql, member.agent);
   if (own) {
     const model = MODELS.find((row) => row.id === own.model)?.label;
-    const engine = own.program === "codex" ? "Codex" : `Claude Code${model ? ` (${model})` : ""}`;
+    const engine = own.program === "codex" ? "Codex" : own.program === "gemini" ? "Gemini" : `Claude Code${model ? ` (${model})` : ""}`;
     return {
       agent: member.agent,
       platform: member.platform,

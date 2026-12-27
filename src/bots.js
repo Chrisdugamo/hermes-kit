@@ -169,7 +169,7 @@ function hermesProfile(agent) {
   return {
     name: agent.name,
     shape: agent.program,
-    color: agent.program === "codex" ? "blue" : "orange",
+    color: agent.program === "claude" ? "orange" : "blue",
     do_not_touch: false,
     kind: agent.program,
     ...agent.about ? { about: agent.about } : {}

@@ -38,8 +38,9 @@ async function teamDirectory(store, dot) {
         answers: "Cuando revisa Hermes: en su tarea programada, o cuando se lo ped\xEDs."
       };
     }
-    const own = bot.kind === "codex" || bot.kind === "claude";
-    const platform = bot.kind === "codex" ? "Codex" : bot.kind === "claude" ? "Claude" : "Grok Bot";
+    const made = { codex: "Codex", claude: "Claude", gemini: "Gemini" }[bot.kind ?? ""];
+    const own = made !== void 0;
+    const platform = made ?? "Grok Bot";
     return {
       agent: bot.name,
       platform,
