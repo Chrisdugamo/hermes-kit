@@ -12,7 +12,9 @@ import {
   HANDOFF_NOTE_MAX,
   HELD_STATUSES,
   PRIORITIES,
-  SLEEP_MINUTES_DEFAULT
+  SLEEP_MINUTES_DEFAULT,
+  CHAT_CHOICE_LABEL_MAX,
+  CHAT_CHOICES_MAX
 } from "./types.js";
 const PENDING_MESSAGE = 0;
 const DELIVERED_HOURS = 3;
@@ -609,6 +611,8 @@ class TaskStore {
     const agent = input.agent?.trim().slice(0, 120) || null;
     const taskId = input.taskId?.trim().slice(0, 80) || null;
     const quote = cleanQuote(input.quote);
+    const choices = author === "owner" ? [] : cleanChoices(input.choices);
+    const meetingId = input.meetingId?.trim().slice(0, 80) || null;
     const text = input.text?.trim() ?? "";
     const attachments = input.attachments ?? [];
     const adopted = [...new Set(input.attachmentIds ?? [])];
@@ -618,8 +622,8 @@ class TaskStore {
     const at = this.now().toISOString();
     return this.sql.transaction(async (tx) => {
       const created = await tx.one(
-        "INSERT INTO chat_messages (author, agent, body, created_at, task_id, quote) VALUES (@author, @agent, @body, @at, @taskId, @quote) RETURNING id",
-        { author, agent, body: text, at, taskId, quote: quote ? JSON.stringify(quote) : null }
+        "INSERT INTO chat_messages (author, agent, body, created_at, task_id, quote, meeting_id, choices) VALUES (@author, @agent, @body, @at, @taskId, @quote, @meetingId, @choices) RETURNING id",
+        { author, agent, body: text, at, taskId, quote: quote ? JSON.stringify(quote) : null, meetingId, choices: choices.length ? JSON.stringify(choices) : null }
       );
       if (!created) throw new BoardError("invalid_input", "chat message was not stored");
       const metas = [];
@@ -668,7 +672,7 @@ class TaskStore {
         const row = await tx.one("SELECT id, message_id, name, mime, size FROM chat_attachments WHERE id = ?", [fileId]);
         if (row) metas.push({ id: row.id, name: row.name, mime: row.mime, size: row.size, url: `/api/chat/files/${row.id}` });
       }
-      return { id: created.id, author, agent, text, created_at: at, attachments: metas, task_id: taskId, quote };
+      return { id: created.id, author, agent, text, created_at: at, attachments: metas, task_id: taskId, quote, ...meetingId ? { meeting_id: meetingId } : {}, ...choices.length ? { choices } : {} };
     });
   }
   /**
@@ -696,14 +700,18 @@ class TaskStore {
       params.push(options.since);
     }
     if (options?.sessions === false) {
-      where.push("task_id IS NULL");
+      where.push("task_id IS NULL AND meeting_id IS NULL");
     } else if (typeof options?.sessions === "string") {
       where.push("task_id = ?");
       params.push(options.sessions);
     }
+    if (options?.meeting) {
+      where.push("meeting_id = ?");
+      params.push(options.meeting);
+    }
     const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const rows = await this.sql.all(
-      `SELECT id, author, agent, body, created_at, handled_by, task_id, quote FROM chat_messages ${clause} ORDER BY id DESC LIMIT ${limit}`,
+      `SELECT id, author, agent, body, created_at, handled_by, task_id, quote, meeting_id, choices FROM chat_messages ${clause} ORDER BY id DESC LIMIT ${limit}`,
       params
     );
     rows.reverse();
@@ -723,7 +731,9 @@ class TaskStore {
       created_at: row.created_at,
       ...row.handled_by ? { handled_by: row.handled_by } : {},
       task_id: row.task_id ?? null,
+      ...row.meeting_id ? { meeting_id: row.meeting_id } : {},
       quote: readQuote(row.quote),
+      ...row.choices ? choicesOn(row.choices) : {},
       ...wakeOn(wakes.get(`chat:${row.id}`), now),
       attachments: files.filter((file) => file.message_id === row.id).map((file) => ({ id: file.id, name: file.name, mime: file.mime, size: file.size, url: `/api/chat/files/${file.id}` }))
     }));
@@ -749,10 +759,10 @@ class TaskStore {
   /** The last thing Owner wrote to one agent (null agent: Elon Bot), so a reply can land in the same session. */
   async latestFromOwner(agent) {
     const row = await this.sql.one(
-      agent === null ? "SELECT task_id, created_at FROM chat_messages WHERE author = 'owner' AND agent IS NULL ORDER BY id DESC LIMIT 1" : "SELECT task_id, created_at FROM chat_messages WHERE author = 'owner' AND agent = ? ORDER BY id DESC LIMIT 1",
+      agent === null ? "SELECT task_id, meeting_id, created_at FROM chat_messages WHERE author = 'owner' AND agent IS NULL ORDER BY id DESC LIMIT 1" : "SELECT task_id, meeting_id, created_at FROM chat_messages WHERE author = 'owner' AND agent = ? ORDER BY id DESC LIMIT 1",
       agent === null ? [] : [agent]
     );
-    return row ? { task_id: row.task_id ?? null, created_at: row.created_at } : null;
+    return row ? { task_id: row.task_id ?? null, meeting_id: row.meeting_id ?? null, created_at: row.created_at } : null;
   }
   /** Marks who already took a chat message ("cloud"), or clears the mark with null. */
   async markChatHandled(id, by) {
@@ -1114,6 +1124,29 @@ function parseDue(value) {
 function newId(prefix) {
   return `${prefix}_${randomBytes(8).toString("hex")}`;
 }
+function cleanChoices(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = /* @__PURE__ */ new Set();
+  const choices = [];
+  for (const item of raw) {
+    const row = typeof item === "string" ? { label: item } : item ?? {};
+    const label = String(row.label ?? "").replace(/\s+/gu, " ").trim().slice(0, CHAT_CHOICE_LABEL_MAX);
+    const key = label.toLowerCase();
+    if (!label || seen.has(key)) continue;
+    seen.add(key);
+    choices.push(row.recommended === true && !choices.some((one) => one.recommended) ? { label, recommended: true } : { label });
+    if (choices.length === CHAT_CHOICES_MAX) break;
+  }
+  return choices.length >= 2 ? choices : [];
+}
+function choicesOn(raw) {
+  try {
+    const choices = cleanChoices(JSON.parse(raw));
+    return choices.length ? { choices } : {};
+  } catch {
+    return {};
+  }
+}
 function cleanQuote(quote) {
   if (!quote) return null;
   const author = String(quote.author ?? "").trim().slice(0, 80);
@@ -1174,5 +1207,6 @@ export {
   DELIVERED_HOURS,
   TaskStore,
   actorKey,
+  cleanChoices,
   mergeDoNotTouch
 };

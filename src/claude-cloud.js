@@ -1,6 +1,8 @@
 import { isWatched, wake as askWaker, wokenByWaker } from "./despertar.js";
 import { MANAGER_LABEL } from "./manager.js";
 import { ownerName, personal } from "./perfil.js";
+import { modelLabel } from "./meeting-models.js";
+import { meetingOfConsulta } from "./meeting-rows.js";
 import { MODELS, readSettings } from "./sessions.js";
 const ROUTINE_BETA = "experimental-cc-routine-2026-04-01";
 const ROUTINE_TIMEOUT_MS = 8e3;
@@ -119,7 +121,8 @@ async function wakeOnAnswer(store, task, from, text, options = {}) {
     return wakeClaude(store, { kind: "answer", from, text, request_id: task.id, title: task.title }, options);
   }
   if (await stillWaiting(store, task.consulta_id) > 0) return null;
-  return wakeClaude(store, { kind: "consulta", from, text, request_id: task.consulta_id, consulta_id: task.consulta_id, title: task.title }, options);
+  const meeting = await meetingOfConsulta(store.sql, task.consulta_id);
+  return wakeClaude(store, { kind: "consulta", from, text, request_id: task.consulta_id, consulta_id: task.consulta_id, title: task.title }, { ...options, model: modelLabel(meeting?.models[MANAGER_LABEL]) });
 }
 async function stillWaiting(store, consultaId) {
   const cards = await store.sql.all(
@@ -149,7 +152,7 @@ async function wakeForChat(store, message, options = {}) {
   if (!loadClaudeCloud(options.env)) {
     const session = message.task_id ? await readSettings(store, message.task_id) : null;
     if (session?.place === "local") return null;
-    const model = MODELS.find((row) => row.id === session?.model)?.label;
+    const model = MODELS.find((row) => row.id === session?.model)?.label ?? options.model;
     const sent = await wakeClaude(store, { kind: "chat", from: ownerName(), text: "", message_id: message.id, request_id: message.task_id }, { ...options, model });
     return sent?.ok ? true : null;
   }

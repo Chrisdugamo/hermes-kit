@@ -1,11 +1,14 @@
 {
-  "version": "1.4.0",
-  "date": "2026-12-26",
+  "version": "1.5.0",
+  "date": "2026-12-27",
   "changes": [
-    "Tu Grok Bot despierta a las demás: cuando pedís algo, abre Claude, ChatGPT o Gemini en su computadora y le manda el mensaje. Se conecta una vez en «Conectar tus IAs», y ya nadie revisa Hermes por horario.",
-    "Debajo de lo que pediste ves cómo va: la está abriendo, la leyó o no la pudo abrir.",
-    "En una reunión podés elegir varias opciones. Cada una abre su propia sesión, y después podés sumar otra.",
-    "Cada pedido es una sola tarjeta con sus pasos, y se cierra sola cuando llega la prueba de que se hizo.",
-    "Los íconos de ChatGPT y Gemini tienen el mismo tamaño que los demás."
+    "Las reuniones van en tres pasos: comparás las opciones lado a lado, abrís una como plan y la aprobás, y recién entonces se ejecuta.",
+    "El plan tiene versión: si le cambiás una palabra pasa a ser tu propuesta, queda como versión nueva y hay que aprobarla otra vez. Sin tu aprobación no se abre ninguna sesión.",
+    "«Ninguna me convence» le pide a la mesa otras opciones, y podés sumar una opción más con otras ya en marcha.",
+    "Cuando una IA te pide elegir, las respuestas salen como botones debajo de su mensaje, en el chat, en una sesión y en una reunión. Siempre podés escribir otra cosa.",
+    "«Archivos de la reunión»: los planes, lo que trajo cada IA, lo que se adjuntó y los enlaces, en un solo lugar, con un visor para leer documentos y probar páginas sin salir de Hermes.",
+    "Las IAs ya pueden entregar páginas HTML para probar (prototipos y resúmenes). Se abren aisladas: no pueden leer tu sesión ni llamar a Hermes.",
+    "En una reunión elegís el modelo de cada IA, adjuntás fotos, videos y documentos, y seguís pidiendo adentro.",
+    "Un archivo con acentos en el nombre ya no falla al abrirse."
   ]
 }

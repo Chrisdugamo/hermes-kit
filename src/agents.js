@@ -7,6 +7,7 @@ import { ARQUETIPO_MAX } from "./ficha.js";
 import { loadChatWebhook } from "./chat-webhook.js";
 import { connectedPlatforms, newAgentMessage, platformLabel, removeKitAgent } from "./kit.js";
 import { isDuetName, isManagerName } from "./manager.js";
+import { meetingOfConsulta } from "./meeting-rows.js";
 import { allWorkdirs, MODELS, pendingWorkdirs } from "./sessions.js";
 import { ownerName, saveSetting } from "./perfil.js";
 const PROGRAMS = ["chatgpt", "grok", "claude", "gemini"];
@@ -154,10 +155,16 @@ async function macWork(store) {
   const keys = new Set(agents.map((agent) => normalizeBotName(agent.name)));
   const open = (await store.listTasks({ status: "open" })).filter((task) => keys.has(normalizeBotName(task.assignee)));
   const taken = await onTheirWay(store.sql, open);
+  const models = /* @__PURE__ */ new Map();
+  for (const task of open) {
+    const meeting = task.consulta_id ? await meetingOfConsulta(store.sql, task.consulta_id) : null;
+    const model = meeting?.models[task.assignee];
+    if (model) models.set(task.id, model);
+  }
   return {
     agents: agents.map((agent) => ({ ...agent, arquetipo: archetypes.get(normalizeBotName(agent.name)) ?? "" })),
     folders_to_create: folders,
-    tasks: open.filter((task) => !taken.has(task.id)).sort((a, b) => a.created_at.localeCompare(b.created_at))
+    tasks: open.filter((task) => !taken.has(task.id)).sort((a, b) => a.created_at.localeCompare(b.created_at)).map((task) => models.has(task.id) ? { ...task, model: models.get(task.id) } : task)
   };
 }
 export {

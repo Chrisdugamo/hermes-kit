@@ -1442,7 +1442,7 @@ function senderOf(message) {
   return { key: `grok>${name}`, name, face: avatarFor(full, 28, false, "still") || ball(28, message.agent ? inkOf(full) : "#f5f5f5", false) };
 }
 function filesHTML(message) {
-  return (message.attachments || []).map((file) => /^image\/(png|jpeg|webp|gif)$/.test(file.mime || "") ? `<a class="shot" href="${quote(file.url)}" target="_blank" rel="noopener"><img src="${quote(file.url)}" alt="${quote(file.name)}" loading="lazy" /></a>` : /^video\//.test(file.mime || "") ? `<video class="clip" src="${quote(file.url)}" controls playsinline preload="metadata" aria-label="${quote(file.name)}"></video>` : `<a class="doc" href="${quote(file.url)}" target="_blank" rel="noopener"><i aria-hidden="true">\u25A4</i><span>${escapeHtml(file.name)}</span></a>`).join("");
+  return (message.attachments || []).map((file) => /^image\/(png|jpeg|webp|gif)$/.test(file.mime || "") ? `<a class="shot" href="${quote(file.url)}" target="_blank" rel="noopener" data-mime="${quote(file.mime)}" data-name="${quote(file.name)}"><img src="${quote(file.url)}" alt="${quote(file.name)}" loading="lazy" /></a>` : /^video\//.test(file.mime || "") ? `<video class="clip" src="${quote(file.url)}" controls playsinline preload="metadata" aria-label="${quote(file.name)}"></video>` : `<a class="doc${/^text\/html/.test(file.mime || "") ? " page" : ""}" href="${quote(file.url)}" target="_blank" rel="noopener" data-mime="${quote(file.mime)}" data-name="${quote(file.name)}"><i aria-hidden="true">${/^text\/html/.test(file.mime || "") ? "\u25B6" : "\u25A4"}</i><span>${escapeHtml(file.name)}</span>${/^text\/html/.test(file.mime || "") ? "<em>Probar</em>" : ""}</a>`).join("");
 }
 function dotLastRead() {
   const row = (lastSnapshot?.actors || []).find((actor2) => botKinds[shortWho(actor2.sub_agent || actor2.actor).toLowerCase()] === "dot");
@@ -1503,6 +1503,31 @@ function wakeWord(message, answered) {
   if (wake.state === "sent") return `${labelOf(wake.by)} est\xE1 abriendo a ${who}\u2026`;
   return wake.state === "failed" ? `${labelOf(wake.by)} no pudo abrir a ${who}` : `${labelOf(wake.by)} no abri\xF3 a ${who} a tiempo`;
 }
+async function answerInChat(ref, text) {
+  const asked = chatQuotables[ref];
+  if (!asked || DEMO) return;
+  const draft = document.querySelector(".chat-screen textarea.field")?.value || "";
+  const target = chatTargets().find((item) => normName(item.label) === normName(asked.author) || normName(item.to) === normName(asked.author));
+  let problem = "";
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text, to: (target || chatTarget()).to, attachment_ids: [], quote: asked })
+    });
+    if (!response.ok) problem = (await response.json().catch(() => null))?.error || "No se pudo enviar. Prob\xE1 de nuevo.";
+  } catch (error) {
+    problem = error.message || "No se pudo enviar. Prob\xE1 de nuevo.";
+  }
+  await pullBoard().catch(() => void 0);
+  showChat();
+  const area = document.querySelector(".chat-screen textarea.field");
+  if (area && draft) {
+    area.value = draft;
+    area.dispatchEvent(new Event("input"));
+  }
+  if (problem) chatNote(problem);
+}
 function threadHTML(messages, paintedId) {
   let html = "";
   let day = "";
@@ -1547,6 +1572,10 @@ function threadHTML(messages, paintedId) {
       reply = `<button type="button" class="bub-reply" data-reply="${ref}" aria-label="Responder a ${quote(who.name)}">\u21A9</button>`;
     }
     html += `<div class="bub${fresh}${text || quoted ? "" : " only-files"}"${ref ? ` data-ref="${ref}"` : ""}>${quoted}${text ? `<span class="said-text">${text}</span>` : ""}${filesHTML(message)}${reply}</div>`;
+    if (!who.mine && message.choices?.length && window.hermes?.choicesHTML) {
+      const mine = messages.filter((row) => row.author === "owner" && row.id > message.id);
+      html += window.hermes.choicesHTML(ref, message.choices, window.hermes.pickedIn(mine, ref));
+    }
   });
   close();
   return html;
@@ -1616,6 +1645,7 @@ function showChat() {
   }
   paintChatReply(root);
   window.hermes?.bindReplies(root.querySelector(".log"), replyInChat);
+  window.hermes?.bindChoices(root, answerInChat, replyInChat);
   markChatSeen(messages);
   live.chatMark = chatMark(messages);
   live.chatRead = dotLastRead();
@@ -1797,19 +1827,22 @@ function mountFiles(root, sync) {
   form.appendChild(chooser);
   paint();
 }
+async function uploadOne(item) {
+  const response = await fetch(`/api/chat/upload?name=${encodeURIComponent(item.name)}`, {
+    method: "POST",
+    headers: { "content-type": "application/octet-stream" },
+    body: item.blob
+  });
+  const saved = await response.json().catch(() => null);
+  if (!response.ok || !saved?.file_id) throw new Error(saved?.error || `No se pudo subir \xAB${item.name}\xBB. Prob\xE1 de nuevo.`);
+  return saved.file_id;
+}
 async function uploadPicked() {
   const ids = [];
   for (let index = 0; index < picked.length; index += 1) {
     const item = picked[index];
     chatNote(picked.length > 1 ? `Subiendo ${index + 1} de ${picked.length}\u2026` : "Subiendo\u2026");
-    const response = await fetch(`/api/chat/upload?name=${encodeURIComponent(item.name)}`, {
-      method: "POST",
-      headers: { "content-type": "application/octet-stream" },
-      body: item.blob
-    });
-    const saved = await response.json().catch(() => null);
-    if (!response.ok || !saved?.file_id) throw new Error(saved?.error || `No se pudo subir \xAB${item.name}\xBB. Prob\xE1 de nuevo.`);
-    ids.push(saved.file_id);
+    ids.push(await uploadOne(item));
   }
   return ids;
 }
@@ -2294,6 +2327,8 @@ window.hermesBridge = {
   codex: (size) => codexAvatar(size, false, "still"),
   chatgpt: (size) => logoAvatar("/icons/chatgpt-figura.png", size, false, "still", 13),
   wakeWord,
+  // Attaching files outside the chat (Reunión): made to fit, then sent one by one.
+  files: { max: FILES_MAX, prepare: prepareFile, upload: uploadOne, size: sizeWord },
   // After Owner creates or removes an agent: its figure and name, everywhere, at once.
   reloadBots: () => loadBots(),
   snapshot: () => lastSnapshot,

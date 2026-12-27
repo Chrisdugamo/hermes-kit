@@ -200,7 +200,8 @@ async function wakeFailed(store, id, note, now = /* @__PURE__ */ new Date()) {
     await chatToOwner(store, {
       from: known ? row.waker : MANAGER_LABEL,
       text: `${known ? `No pude abrir a ${shortOf(row.agent)} en mi computadora` : `Tu ${row.waker} no pudo abrir a ${shortOf(row.agent)}`}: ${why.replace(/\.$/u, "")}. ${mac ? "Mientras tanto contesta desde tu Mac." : "Cuando lo arregles, volv\xE9 a ped\xEDrselo."}`,
-      taskId: null
+      taskId: null,
+      meetingId: null
     });
   }
   return { agent: row.agent, next: mac ? "La Mac lo toma mientras tanto." : `${ownerName()} ya sabe qu\xE9 pas\xF3.` };

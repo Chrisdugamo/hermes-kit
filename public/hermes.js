@@ -18,7 +18,7 @@
     dragging: null
   };
   const SHOWN = 8;
-  const MODEL_LABEL = { "claude-opus-5-6": "Opus 5.6", "claude-sonnet-5-6": "Sonnet 5.6", opus: "Opus 5.5", sonnet: "Sonnet 5.5", haiku: "Haiku 5.5" };
+  const MODEL_LABEL = { "claude-fable-5-2": "Fable 5.2", "claude-opus-5-6": "Opus 5.6", "claude-sonnet-5-6": "Sonnet 5.6", opus: "Opus 5.5", sonnet: "Sonnet 5.5", haiku: "Haiku 5.5" };
   state.drafts = {};
   state.paintedMsgs = {};
   state.quotables = {};
@@ -43,7 +43,7 @@
     }
   }
   let activity = /* @__PURE__ */ new Map();
-  const meet = { painted: null, mode: null, id: null, seats: null, picked: /* @__PURE__ */ new Set(["Claude"]), more: false, topic: "", detail: null, key: "", options: /* @__PURE__ */ new Set(), continuing: /* @__PURE__ */ new Set(), busy: false, note: "" };
+  const meet = { painted: null, mode: null, id: null, seats: null, picked: /* @__PURE__ */ new Set(["Claude"]), more: false, topic: "", detail: null, key: "", review: null, plan: null, planLost: false, planTried: false, result: null, continuing: /* @__PURE__ */ new Set(), busy: false, note: "", models: {}, files: [], draft: "", to: "", tuning: false };
   const NONE = "none";
   const STATUS = {
     open: ["Abierta", "st-open"],
@@ -69,6 +69,7 @@
     plus: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     send: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
     check: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
+    clip: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.8 17a1.7 1.7 0 0 1-2.4-2.4l7.6-7.5"/></svg>',
     reply: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v4"/></svg>',
     dir: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
     laptop: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
@@ -210,7 +211,7 @@
   const list = side.querySelector(".hs-list");
   const search = side.querySelector(".hs-search input");
   function sessionsBySection() {
-    const inMeetings = new Set((bridge()?.snapshot()?.meetings || []).map((row) => row.consulta_id).filter(Boolean));
+    const inMeetings = new Set((bridge()?.snapshot()?.meetings || []).flatMap((row) => row.consultas || [row.consulta_id]).filter(Boolean));
     const tasks = [...bridge()?.snapshot()?.tasks || []].filter((task) => !task.consulta_id || !inMeetings.has(task.consulta_id)).sort((a, b) => lively(b) - lively(a));
     const query = plain(state.query).trim();
     const hits = query ? tasks.filter((task) => plain(task.title).includes(query)) : tasks;
@@ -622,7 +623,7 @@ ${task.context}` : "";
     }
     for (const message of detail.messages || []) {
       const who = message.author === "owner" ? "owner" : message.author === "claude" ? message.agent || "Claude" : message.author === "dot" ? lead : message.agent || "Elon Bot";
-      entries.push({ key: `m${message.id}`, at: message.created_at, author: who, text: message.text, files: message.attachments || [], quote: message.quote, note: bridge()?.wakeWord(message, heard(message.id, message.created_at)) || "" });
+      entries.push({ key: `m${message.id}`, at: message.created_at, author: who, text: message.text, files: message.attachments || [], quote: message.quote, choices: message.choices, picked: message.choices ? pickedIn(mineLater(detail.messages, message.id), `m${message.id}`) : null, note: bridge()?.wakeWord(message, heard(message.id, message.created_at)) || "" });
     }
     if (task.handoff_note) entries.push({ key: "h", at: task.handoff_note_at, author: task.handoff_note_author || doer, text: task.handoff_note, note: "Nota de relevo" });
     if (task.close_reason && !(task.status === "done" && plain(task.close_reason).startsWith("owner dio"))) {
@@ -677,6 +678,23 @@ ${task.context}` : "";
       paintSession(state.detail || detail);
       session.querySelector("#hv-text")?.focus();
     });
+    bindChoices(session, (ref, text) => {
+      const quote = state.quotables[ref];
+      if (!quote) return;
+      const kept = state.drafts[task.id] || "";
+      state.replies[task.id] = quote;
+      sendInSession(task.id, text).then(() => {
+        if (!kept || state.drafts[task.id]) return;
+        state.drafts[task.id] = kept;
+        if (state.current === task.id && state.detail) paintSession(state.detail);
+      });
+    }, (ref) => {
+      const quote = state.quotables[ref];
+      if (!quote) return;
+      state.replies[task.id] = quote;
+      paintSession(state.detail || detail);
+      session.querySelector("#hv-text")?.focus();
+    });
     session.querySelector(".hv-unreply")?.addEventListener("click", () => {
       delete state.replies[task.id];
       paintSession(state.detail || detail);
@@ -722,13 +740,13 @@ ${task.context}` : "";
     return date.toLocaleDateString("es", { day: "numeric", month: "long" });
   }
   function filesOf(files) {
-    return (files || []).map((file) => /^image\/(png|jpeg|webp|gif)$/u.test(file.mime || "") ? `<a class="shot" href="${esc(file.url)}" target="_blank" rel="noopener"><img src="${esc(file.url)}" alt="${esc(file.name)}" loading="lazy" /></a>` : /^video\//u.test(file.mime || "") ? `<video class="clip" src="${esc(file.url)}" controls playsinline preload="metadata" aria-label="${esc(file.name)}"></video>` : `<a class="doc" href="${esc(file.url)}" target="_blank" rel="noopener"><i aria-hidden="true">\u25A4</i><span>${esc(file.name)}</span></a>`).join("");
+    return (files || []).map((file) => /^image\/(png|jpeg|webp|gif)$/u.test(file.mime || "") ? `<a class="shot" href="${esc(file.url)}" target="_blank" rel="noopener" data-mime="${esc(file.mime)}" data-name="${esc(file.name)}"><img src="${esc(file.url)}" alt="${esc(file.name)}" loading="lazy" /></a>` : /^video\//u.test(file.mime || "") ? `<video class="clip" src="${esc(file.url)}" controls playsinline preload="metadata" aria-label="${esc(file.name)}"></video>` : `<a class="doc${/^text\/html/u.test(file.mime || "") ? " page" : ""}" href="${esc(file.url)}" target="_blank" rel="noopener" data-mime="${esc(file.mime)}" data-name="${esc(file.name)}"><i aria-hidden="true">${/^text\/html/u.test(file.mime || "") ? "\u25B6" : "\u25A4"}</i><span>${esc(file.name)}</span>${/^text\/html/u.test(file.mime || "") ? "<em>Probar</em>" : ""}</a>`).join("");
   }
   function stepsHTML(exp, task) {
     if (!exp) return "";
     const mark = { ok: "\u2713", bad: "!", wait: "", "": "" };
     const files = exp.files || [];
-    const small = files.map((file) => /^image\/(png|jpeg|webp|gif)$/u.test(file.mime || "") ? `<a class="exp-shot" href="${esc(file.url)}" target="_blank" rel="noopener"><img src="${esc(file.url)}" alt="${esc(file.name)}" loading="lazy" /></a>` : `<a class="exp-doc" href="${esc(file.url)}" target="_blank" rel="noopener"><span aria-hidden="true">\u25A4</span> ${esc(file.name)}</a>`).join("");
+    const small = files.map((file) => /^image\/(png|jpeg|webp|gif)$/u.test(file.mime || "") ? `<a class="exp-shot" href="${esc(file.url)}" target="_blank" rel="noopener"><img src="${esc(file.url)}" alt="${esc(file.name)}" loading="lazy" /></a>` : `<a class="exp-doc" href="${esc(file.url)}" target="_blank" rel="noopener" data-mime="${esc(file.mime)}" data-name="${esc(file.name)}"><span aria-hidden="true">\u25A4</span> ${esc(file.name)}</a>`).join("");
     const rows = window.hermesBridge.expedienteSteps(exp, task.status === "done").map(([name, how, words]) => {
       const said = name === "Pedido" ? `${label(task.requested_by || "claude")}, ${when(task.created_at)}` : words;
       return `<li class="${how}"><i aria-hidden="true">${mark[how]}</i><div><b>${esc(name)}</b><span>${esc(said)}</span>${name === "Archivo" && small ? `<div class="exp-files">${small}</div>` : ""}</div></li>`;
@@ -791,7 +809,10 @@ ${task.context}` : "";
     root.addEventListener("touchend", end);
     root.addEventListener("touchcancel", end);
   }
-  function chatLog(entries, fresh = /* @__PURE__ */ new Set()) {
+  function mineLater(messages, id) {
+    return (messages || []).filter((message) => message.author === "owner" && message.id > id);
+  }
+  function chatLog(entries, fresh = /* @__PURE__ */ new Set(), answerable = true) {
     let html = "";
     let day = "";
     let group = null;
@@ -821,11 +842,15 @@ ${task.context}` : "";
       const files = filesOf(entry.files);
       const quoted = quoteHTML(entry.quote);
       let reply = "";
-      if (!mine) {
+      if (!mine && answerable) {
         state.quotables[entry.key] = { author: label(entry.author), text: entry.text || "Archivo adjunto", ref: entry.key };
         reply = `<button type="button" class="bub-reply" data-reply="${esc(entry.key)}" aria-label="Responder a ${esc(label(entry.author))}">${ICON.reply}</button>`;
       }
-      html += `<div class="bub${fresh.has(entry.key) ? " new" : ""}${text || quoted ? "" : " only-files"}"${mine ? "" : ` data-ref="${esc(entry.key)}"`}>${quoted}${text ? `<span class="said-text">${text}</span>` : ""}${files}${reply}</div>`;
+      html += `<div class="bub${fresh.has(entry.key) ? " new" : ""}${text || quoted ? "" : " only-files"}"${mine || !answerable ? "" : ` data-ref="${esc(entry.key)}"`}>${quoted}${text ? `<span class="said-text">${text}</span>` : ""}${files}${reply}</div>`;
+      if (!mine && entry.choices?.length) {
+        state.quotables[entry.key] = { author: label(entry.author), text: entry.text || "Archivo adjunto", ref: entry.key };
+        html += choicesHTML(entry.key, entry.choices, entry.picked ?? null);
+      }
     }
     close();
     return `<div class="log hv-log">${html}</div>`;
@@ -1894,13 +1919,349 @@ ${task.context}` : "";
   }
   lookForNews();
   if (window.hermesDe && !window.hermesDe.owner) setTimeout(openKit, 0);
-  const MEET_STEPS = [["convocada", "Convocada"], ["investigando", "Investigando"], ["opciones", "Opciones"], ["elegida", "En marcha"]];
+  function choicesHTML(ref, choices, picked) {
+    if (!choices?.length) return "";
+    const done = picked != null;
+    const buttons = choices.map((choice) => {
+      const on = done && plain(picked) === plain(choice.label);
+      return `<button type="button" class="bc${on ? " on" : ""}${choice.recommended && !done ? " rec" : ""}" data-choice="${esc(choice.label)}"${done ? " disabled" : ""}${on ? ' aria-pressed="true"' : ""}>${on ? ICON.check : ""}<span>${esc(choice.label)}</span>${choice.recommended && !done ? "<small>Recomendada</small>" : ""}</button>`;
+    }).join("");
+    return `<div class="bub-choices${done ? " done" : ""}" data-choices="${esc(ref)}" role="group" aria-label="${done ? "Ya contestaste" : "Respuestas para elegir"}">${buttons}${done ? "" : '<button type="button" class="bc other" data-choice-other>Otra respuesta\u2026</button>'}</div>`;
+  }
+  function pickedIn(mine, ref) {
+    const hit = mine.find((message) => message.quote?.ref === ref);
+    return hit ? hit.text || "" : null;
+  }
+  function bindChoices(root, onPick, onOther) {
+    root.querySelectorAll(".bub-choices:not(.done)").forEach((group) => {
+      const ref = group.dataset.choices;
+      group.querySelectorAll("[data-choice]").forEach((button) => {
+        button.addEventListener("click", () => {
+          group.querySelectorAll("button").forEach((one) => {
+            one.disabled = true;
+          });
+          button.classList.add("on");
+          onPick(ref, button.dataset.choice);
+        });
+      });
+      group.querySelector("[data-choice-other]")?.addEventListener("click", () => onOther(ref));
+    });
+  }
+  const FILE_URL = /^\/api\/chat\/files\/[a-f0-9]{24}$/u;
+  const SHUT = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'">`;
+  function kindOf(mime) {
+    const type = String(mime || "").toLowerCase();
+    if (/^image\/(png|jpeg|webp|gif)$/u.test(type)) return "image";
+    if (/^video\//u.test(type)) return "video";
+    if (type === "application/pdf") return "pdf";
+    if (/^text\/html\b/u.test(type)) return "page";
+    if (/^text\/(plain|markdown)\b/u.test(type)) return "note";
+    return "other";
+  }
+  const KIND_WORD = { image: "Foto", video: "Video", pdf: "PDF", page: "P\xE1gina para probar", note: "Nota", other: "Documento", text: "Texto", link: "Enlace" };
+  const GROUPS = [["page", "Para probar"], ["text", "Planes y respuestas"], ["file", "Archivos"], ["link", "Enlaces"]];
+  function meetingItems(detail) {
+    const m = detail?.meeting;
+    if (!m) return [];
+    const items = [];
+    const seen2 = /* @__PURE__ */ new Set();
+    const said = [];
+    const file = (one, by, at) => {
+      if (!one?.url || seen2.has(one.url)) return;
+      seen2.add(one.url);
+      const kind = kindOf(one.mime);
+      items.push({ group: kind === "page" ? "page" : "file", kind, name: one.name, url: one.url, by, at });
+    };
+    const text = (name, body, by, at) => {
+      if (!String(body || "").trim()) return;
+      items.push({ group: "text", kind: "text", name, text: body, by, at });
+      said.push({ body, by, at });
+    };
+    text("De qu\xE9 va la reuni\xF3n", [m.topic, m.understanding ? `Lo que entendimos:
+${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
+    (m.options || []).forEach((option, index) => {
+      const plan = planFor(m, index);
+      text(`Opci\xF3n ${LETTERS[index]} \xB7 ${option.title}`, option.summary, (option.by || []).map(label).join(", "), m.updated_at);
+      if (plan) text(`Plan v${plan.version} de la opci\xF3n ${LETTERS[index]}${plan.approved === plan.version ? " (aprobado)" : " (sin aprobar)"}`, plan.text, plan.edited ? owner() : "", plan.at);
+    });
+    (detail.files || []).forEach((one) => file(one, owner(), m.created_at));
+    for (const row of detail.answers || []) {
+      text(`Lo que trajo ${label(row.agent)}`, row.answer, label(row.agent), row.at || m.updated_at);
+      (row.files || []).forEach((one) => file(one, label(row.agent), row.at || m.updated_at));
+    }
+    for (const round of detail.rounds || []) {
+      (round.files || []).forEach((one) => file(one, owner(), round.at));
+      said.push({ body: round.text, by: owner(), at: round.at });
+      for (const row of round.answers || []) {
+        if (row.answer) said.push({ body: row.answer, by: label(row.agent), at: row.at || round.at });
+        (row.files || []).forEach((one) => file(one, label(row.agent), row.at || round.at));
+      }
+    }
+    for (const message of detail.messages || []) {
+      const by = label(message.agent || "Claude");
+      said.push({ body: message.text, by, at: message.created_at });
+      (message.attachments || []).forEach((one) => file(one, by, message.created_at));
+    }
+    const links = /* @__PURE__ */ new Set();
+    for (const one of said) {
+      let n = 0;
+      for (const block of String(one.body || "").matchAll(/```html\s*([\s\S]*?)```/giu)) {
+        n += 1;
+        items.push({ group: "page", kind: "page", name: `P\xE1gina de ${one.by}${n > 1 ? ` (${n})` : ""}`, html: block[1], by: one.by, at: one.at });
+      }
+      for (const found of String(one.body || "").matchAll(/https?:\/\/[^\s<>"'`)\]]+/gu)) {
+        const url = found[0].replace(/[.,;:!?]+$/u, "");
+        if (links.has(url) || /\/files\/[a-f0-9]{24}/u.test(url)) continue;
+        links.add(url);
+        let host = url;
+        try {
+          host = new URL(url).hostname.replace(/^www\./u, "");
+        } catch {
+        }
+        items.push({ group: "link", kind: "link", name: host, url, by: one.by, at: one.at });
+      }
+    }
+    return items;
+  }
+  const viewer = { items: [], at: -1, title: "Archivos", size: 16, phone: true, root: null, back: null, loaded: /* @__PURE__ */ new Map() };
+  function closeViewer() {
+    if (!viewer.root) return;
+    viewer.root.remove();
+    viewer.root = null;
+    document.removeEventListener("keydown", viewerKey, true);
+    viewer.back?.focus?.();
+    viewer.back = null;
+  }
+  function viewerKey(event) {
+    if (event.key !== "Escape") return;
+    event.stopPropagation();
+    if (viewer.at >= 0 && viewer.items.length > 1) {
+      viewer.at = -1;
+      paintViewer();
+    } else closeViewer();
+  }
+  function openViewer(items, { title = "Archivos", at = -1 } = {}) {
+    closeViewer();
+    viewer.items = items;
+    viewer.title = title;
+    viewer.at = items.length === 1 ? 0 : at;
+    viewer.back = document.activeElement;
+    viewer.root = document.createElement("div");
+    viewer.root.className = "hx";
+    viewer.root.setAttribute("role", "dialog");
+    viewer.root.setAttribute("aria-modal", "true");
+    viewer.root.setAttribute("aria-label", title);
+    viewer.root.addEventListener("click", (event) => {
+      if (event.target === viewer.root) closeViewer();
+    });
+    document.body.append(viewer.root);
+    document.addEventListener("keydown", viewerKey, true);
+    paintViewer();
+  }
+  function viewerList() {
+    if (!viewer.items.length) return '<p class="hx-empty">Todav\xEDa no hay nada aqu\xED. Lo que adjunt\xE9s y lo que traigan las IAs aparece en esta lista.</p>';
+    return GROUPS.map(([group, word]) => {
+      const rows = viewer.items.map((item, index) => ({ item, index })).filter(({ item }) => item.group === group).map(({ item, index }) => `<button type="button" class="hx-row" data-item="${index}"><i class="hx-ico k-${item.kind}" aria-hidden="true">${{ page: "\u25B6", text: "\xB6", link: "\u2197", image: "\u25E9", video: "\u25B7", pdf: "\u25A4", note: "\xB6", other: "\u25A4" }[item.kind]}</i><span class="hx-name">${esc(item.name)}</span><small>${esc([KIND_WORD[item.kind], item.by, item.at ? when(item.at) : ""].filter(Boolean).join(" \xB7 "))}</small></button>`).join("");
+      return rows ? `<p class="hx-group">${word}</p>${rows}` : "";
+    }).join("");
+  }
+  function frameFor(html) {
+    const frame = document.createElement("iframe");
+    frame.title = "P\xE1gina para probar";
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.referrerPolicy = "no-referrer";
+    frame.srcdoc = SHUT + html;
+    return frame;
+  }
+  async function pageOf(item) {
+    if (item.html != null) return item.html;
+    if (!viewer.loaded.has(item.url)) {
+      const response = await fetch(item.url, { credentials: "same-origin" });
+      if (!response.ok) throw new Error("No se pudo abrir el archivo.");
+      viewer.loaded.set(item.url, await response.text());
+    }
+    return viewer.loaded.get(item.url);
+  }
+  function paintViewer() {
+    const root = viewer.root;
+    if (!root) return;
+    const item = viewer.items[viewer.at];
+    const many = viewer.items.length > 1;
+    const out = item?.url ? `<a class="hx-tool" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Abrir afuera \u2197</a>` : "";
+    const tools = !item ? "" : item.kind === "page" ? `<button type="button" class="hx-tool" data-act="phone" aria-pressed="${viewer.phone}">${viewer.phone ? "Tama\xF1o tel\xE9fono" : "Ancho completo"}</button><button type="button" class="hx-tool" data-act="reload">Reiniciar \u21BA</button>${out}` : item.kind === "link" ? `<button type="button" class="hx-tool" data-act="reload">Recargar \u21BA</button>${out}` : item.kind === "text" || item.kind === "note" ? `<button type="button" class="hx-tool" data-act="minus" aria-label="Letra m\xE1s chica">A\u2212</button><button type="button" class="hx-tool" data-act="plus" aria-label="Letra m\xE1s grande">A+</button>${out}` : out;
+    root.innerHTML = `<div class="hx-panel">
+      <header class="hx-head">
+        ${item && many ? `<button type="button" class="round hx-back" aria-label="Volver a la lista">${ICON.back}</button>` : ""}
+        <div class="hx-titles"><h2>${esc(item ? item.name : viewer.title)}</h2><p>${esc(item ? [KIND_WORD[item.kind], item.by, item.at ? when(item.at) : ""].filter(Boolean).join(" \xB7 ") : `${viewer.items.length} ${viewer.items.length === 1 ? "cosa" : "cosas"} para abrir`)}</p></div>
+        <button type="button" class="round hx-close" aria-label="Cerrar">${ICON.close}</button>
+      </header>
+      ${tools ? `<div class="hx-tools">${tools}</div>` : ""}
+      <div class="hx-body${item ? ` k-${item.kind}` : ""}">${item ? "" : viewerList()}</div>
+    </div>`;
+    root.querySelector(".hx-close").addEventListener("click", closeViewer);
+    root.querySelector(".hx-back")?.addEventListener("click", () => {
+      viewer.at = -1;
+      paintViewer();
+    });
+    root.querySelectorAll("[data-item]").forEach((row) => row.addEventListener("click", () => {
+      viewer.at = Number(row.dataset.item);
+      paintViewer();
+    }));
+    root.querySelectorAll("[data-act]").forEach((button) => button.addEventListener("click", () => {
+      const act = button.dataset.act;
+      if (act === "phone") viewer.phone = !viewer.phone;
+      if (act === "minus") viewer.size = Math.max(13, viewer.size - 2);
+      if (act === "plus") viewer.size = Math.min(28, viewer.size + 2);
+      paintViewer();
+    }));
+    (root.querySelector(".hx-back") || root.querySelector(".hx-close")).focus();
+    if (item) fillViewer(root.querySelector(".hx-body"), item);
+  }
+  function fillViewer(body, item) {
+    const still = () => viewer.root?.contains(body);
+    const wait = (words) => {
+      body.innerHTML = `<p class="hx-empty">${esc(words)}</p>`;
+    };
+    if (item.kind === "image") body.innerHTML = `<img src="${esc(item.url)}" alt="${esc(item.name)}" />`;
+    else if (item.kind === "video") body.innerHTML = `<video src="${esc(item.url)}" controls playsinline aria-label="${esc(item.name)}"></video>`;
+    else if (item.kind === "pdf") body.innerHTML = `<iframe src="${esc(item.url)}" title="${esc(item.name)}"></iframe>`;
+    else if (item.kind === "text") body.innerHTML = `<div class="hx-text" style="font-size:${viewer.size}px">${summaryHTML(item.text)}</div>`;
+    else if (item.kind === "link") {
+      body.innerHTML = `<p class="hx-hint">Si queda en blanco, esa p\xE1gina no se deja mostrar dentro de Hermes: toc\xE1 \xABAbrir afuera\xBB.</p><iframe src="${esc(item.url)}" title="${esc(item.name)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer"></iframe>`;
+    } else if (item.kind === "page" || item.kind === "note") {
+      wait("Abriendo\u2026");
+      pageOf(item).then((content) => {
+        if (!still()) return;
+        if (item.kind === "note") {
+          body.innerHTML = `<div class="hx-text" style="font-size:${viewer.size}px"><p class="hv-text">${textHTML(content)}</p></div>`;
+          return;
+        }
+        const frame = frameFor(content);
+        const holder = document.createElement("div");
+        holder.className = `hx-stage${viewer.phone ? " phone" : ""}`;
+        holder.append(frame);
+        body.replaceChildren(holder);
+      }).catch((error) => {
+        if (still()) wait(error.message);
+      });
+    } else body.innerHTML = `<p class="hx-empty">Este tipo de archivo no se puede ver aqu\xED. Toc\xE1 \xABAbrir afuera\xBB para abrirlo o bajarlo.</p>`;
+  }
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest?.("a.doc, a.shot, a.exp-doc, a.exp-shot");
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    const url = link.getAttribute("href") || "";
+    if (!FILE_URL.test(url)) return;
+    event.preventDefault();
+    const inMeeting = meet.mode === "open" && meet.detail && meetScreen.contains(link) ? meetingItems(meet.detail) : [];
+    const at = inMeeting.findIndex((item) => item.url === url);
+    if (at >= 0) {
+      openViewer(inMeeting, { title: "Archivos de la reuni\xF3n", at });
+      return;
+    }
+    const name = link.dataset.name || link.querySelector("img")?.alt || link.textContent.trim() || "Archivo";
+    const kind = kindOf(link.dataset.mime || (link.matches("a.shot, a.exp-shot") ? "image/png" : ""));
+    openViewer([{ group: kind === "page" ? "page" : "file", kind, name, url }], { title: name });
+  });
+  const MEET_STEPS = ["Investigan", "Compar\xE1", "Aprob\xE1", "Resultado"];
+  try {
+    const kept = JSON.parse(localStorage.getItem("hermes-meet-models") || "{}");
+    if (kept && typeof kept === "object" && !Array.isArray(kept)) meet.models = kept;
+  } catch {
+    meet.models = {};
+  }
+  function seatOf(name) {
+    return (meet.seats || []).find((seat) => seat.agent === name);
+  }
+  function modelsOf(names, chosen) {
+    return Object.fromEntries(names.map((name) => [name, chosen[name]]).filter(([name, id]) => id && seatOf(name)?.models?.some((row) => row.id === id)));
+  }
+  function modelRows(names, chosen) {
+    const rows = names.map((name) => {
+      const seat = seatOf(name);
+      const models = seat?.models || [];
+      const now = models.find((row) => row.id === chosen[name])?.label || "El de siempre";
+      const fixed = { ChatGPT: "Lo decide ChatGPT", Gemini: "Autom\xE1tico", "Grok Bot": "Lo fija Grok Bot" }[seat?.platform] || "Fijo";
+      return `<div class="hm-model"><span class="hm-rfig">${figure(name, 22)}</span><span class="hm-mname">${esc(label(name))}</span>${models.length ? `<button type="button" class="ns-chip" data-model-of="${esc(name)}" aria-haspopup="menu" aria-label="Modelo de ${esc(label(name))}: ${esc(now)}"><span>${esc(now)}</span>${ICON.chevron}</button>` : `<span class="ns-fixed">${esc(fixed)}</span>`}</div>`;
+    });
+    return `<div class="hm-models" role="group" aria-label="Modelo de cada IA">${rows.join("")}</div>`;
+  }
+  function bindModels(chosen, done) {
+    meetScreen.querySelectorAll("[data-model-of]").forEach((button) => {
+      const name = button.dataset.modelOf;
+      const pick = (id) => {
+        if (id) chosen[name] = id;
+        else delete chosen[name];
+        done();
+      };
+      button.addEventListener("click", () => openMenu(button, [
+        { head: `Modelo de ${label(name)}` },
+        { text: "El de siempre", note: "El que ya tiene puesto", on: !chosen[name], act: () => pick("") },
+        ...(seatOf(name)?.models || []).map((row) => ({ text: row.label, on: chosen[name] === row.id, act: () => pick(row.id) }))
+      ]));
+    });
+  }
+  function trayHTML() {
+    if (!meet.files.length) return "";
+    return `<div class="file-tray">${meet.files.map((item, index) => `<span class="file-chip">${item.preview ? `<img src="${esc(item.preview)}" alt="" />` : '<i aria-hidden="true">\u25A4</i>'}<span class="file-name">${esc(item.name)}</span><span class="file-size">${esc(bridge()?.files.size(item.blob.size) || "")}</span><button type="button" data-drop="${index}" aria-label="Quitar ${esc(item.name)}">\xD7</button></span>`).join("")}</div>`;
+  }
+  function dropFiles() {
+    meet.files.forEach((item) => item.preview && URL.revokeObjectURL(item.preview));
+    meet.files = [];
+  }
+  function bindFiles(repaintIt) {
+    meetScreen.querySelectorAll("[data-drop]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const [gone] = meet.files.splice(Number(button.dataset.drop), 1);
+        if (gone?.preview) URL.revokeObjectURL(gone.preview);
+        repaintIt();
+      });
+    });
+    meetScreen.querySelector(".hm-attach")?.addEventListener("click", () => {
+      if (meet.busy) return;
+      const chooser = document.createElement("input");
+      chooser.type = "file";
+      chooser.multiple = true;
+      const { mode, id } = meet;
+      chooser.addEventListener("change", async () => {
+        const kit2 = bridge().files;
+        meet.note = "";
+        for (const file of [...chooser.files]) {
+          let ready = null;
+          try {
+            ready = await kit2.prepare(file);
+          } catch (error) {
+            meet.note = error.message;
+          }
+          if (meet.mode !== mode || meet.id !== id) return;
+          if (!ready) continue;
+          if (meet.files.length >= kit2.max) {
+            meet.note = `Van hasta ${kit2.max} archivos.`;
+            break;
+          }
+          meet.files.push({ ...ready, preview: ready.image ? URL.createObjectURL(ready.blob) : "" });
+        }
+        repaintIt();
+      });
+      chooser.click();
+    });
+  }
+  async function uploadFiles() {
+    for (const item of meet.files) item.id || (item.id = await bridge().files.upload(item));
+    return meet.files.map((item) => item.id);
+  }
   function leaveMeeting() {
+    dropFiles();
+    meet.draft = "";
+    meet.to = "";
+    meet.tuning = false;
     meet.mode = null;
     meet.id = null;
     meet.detail = null;
-    meet.options = /* @__PURE__ */ new Set();
+    meet.review = null;
+    meet.plan = null;
+    meet.result = null;
     meet.note = "";
+    closeViewer();
     try {
       sessionStorage.removeItem("hermes-meeting");
     } catch {
@@ -1950,6 +2311,7 @@ ${task.context}` : "";
   }
   async function newMeeting() {
     leaveSession();
+    if (meet.mode !== "new") dropFiles();
     meet.mode = "new";
     meet.id = null;
     meet.detail = null;
@@ -1998,6 +2360,9 @@ ${task.context}` : "";
         ${meet.more ? `<div class="hm-pick hm-others">${others.map(chip).join("")}</div>` : ""}
         <label class="hm-h2" for="hm-topic">Tema de la reuni\xF3n</label>
         <textarea id="hm-topic" class="hm-field" rows="3" maxlength="2000" placeholder="Ej.: \xBFC\xF3mo hago una calculadora en Python?">${esc(meet.topic)}</textarea>
+        ${trayHTML()}
+        <button type="button" class="hm-attach">${ICON.clip}<span>Adjuntar fotos, videos o documentos</span></button>
+        ${seats.length ? `<p class="hm-h2">Modelo de cada IA</p>${modelRows(table, meet.models)}` : ""}
         <p class="hm-muted">Claude les explica a todos qu\xE9 ped\xEDs, cada IA investiga por su lado y te traen unas 3 opciones. Vos eleg\xEDs una o varias, y cada una abre su propia sesi\xF3n.</p>
         ${meet.note && seats.length ? `<p class="hm-error" role="alert">${esc(meet.note)}</p>` : ""}
       </div>
@@ -2016,6 +2381,14 @@ ${task.context}` : "";
       meet.more = !meet.more;
       paintNewMeeting();
     });
+    bindFiles(() => keepWriting("#hm-topic", paintNewMeeting));
+    bindModels(meet.models, () => {
+      try {
+        localStorage.setItem("hermes-meet-models", JSON.stringify(meet.models));
+      } catch {
+      }
+      paintNewMeeting();
+    });
     const field = meetScreen.querySelector("#hm-topic");
     const go = meetScreen.querySelector(".hm-go");
     field.addEventListener("input", () => {
@@ -2032,11 +2405,13 @@ ${task.context}` : "";
     meet.note = "";
     paintNewMeeting();
     try {
+      const attachment_ids = await uploadFiles();
       const data = await api("/api/meetings", {
         method: "POST",
-        body: { topic: meet.topic.trim(), agents: [...meet.picked].filter((name) => name !== "Claude") }
+        body: { topic: meet.topic.trim(), agents: [...meet.picked].filter((name) => name !== "Claude"), models: modelsOf([...meet.picked], meet.models), attachment_ids }
       });
       meet.busy = false;
+      dropFiles();
       meet.topic = "";
       meet.picked = /* @__PURE__ */ new Set(["Claude"]);
       showMeeting(data.meeting.id, data.meeting);
@@ -2049,9 +2424,19 @@ ${task.context}` : "";
   async function showMeeting(id, known) {
     if (!id) return;
     leaveSession();
+    if (meet.id !== id) {
+      dropFiles();
+      meet.draft = "";
+      meet.to = "";
+      meet.tuning = false;
+    }
     meet.mode = "open";
+    if (meet.id !== id) {
+      meet.review = null;
+      meet.plan = null;
+      meet.result = null;
+    }
     meet.id = id;
-    meet.options = /* @__PURE__ */ new Set();
     meet.note = "";
     meet.detail = known ? { meeting: known, answers: [] } : null;
     try {
@@ -2062,6 +2447,9 @@ ${task.context}` : "";
     toggleDrawer(false);
     paintSide();
     paintMeeting();
+    if (!meet.seats) loadSeats().then(() => {
+      if (meet.id === id) keepMeet(paintMeeting);
+    }).catch(() => void 0);
     await refreshMeeting();
   }
   async function refreshMeeting() {
@@ -2071,7 +2459,7 @@ ${task.context}` : "";
       const detail = await api(`/api/meetings/${encodeURIComponent(id)}`);
       if (meet.id !== id) return;
       meet.detail = detail;
-      paintMeeting();
+      keepMeet(paintMeeting);
     } catch (error) {
       if (meet.id === id && !meet.detail) {
         meet.note = error.message;
@@ -2082,30 +2470,324 @@ ${task.context}` : "";
   function sameName(a, b) {
     return plain(label(a)) === plain(label(b));
   }
-  function continueHTML(meeting) {
-    const table = ["Claude", ...meeting.agents];
-    const chips = table.map((name) => {
-      const on = meet.continuing.has(name);
-      return `<button type="button" class="hm-chip${on ? " on" : ""}" data-continue="${esc(name)}" aria-pressed="${on}">${figure(name, 22)}<span>${esc(label(name))}</span></button>`;
-    }).join("");
-    const who = [...meet.continuing];
-    const many = meet.options.size > 1;
-    const byClaude = leadsClaude();
-    const hint = !who.length ? "Eleg\xED al menos una." : `${many ? "Cada opci\xF3n abre su sesi\xF3n" : "Se abre una sesi\xF3n"} y ${byClaude ? "la dirige Claude" : `la toma ${label(who[0])}`}.`;
-    const what = many ? `Empezar las ${meet.options.size} opciones` : "Empezar esta opci\xF3n";
-    return `<section class="hm-continue" aria-label="Qui\xE9n sigue"><p class="hm-h2">${many ? `\xBFQui\xE9n sigue con las ${meet.options.size}?` : "\xBFQui\xE9n sigue?"}</p><div class="hm-pick">${chips}</div>
-      <p class="hm-muted">${esc(hint)}</p>
-      ${byClaude && who.length ? `<div class="ns-settings" role="group" aria-label="C\xF3mo trabaja Claude">${leadPills(ns.options)}</div>` : ""}
-      <div class="hf-actions"><button type="button" class="hf-cancel hm-cancel">Cancelar</button><button type="button" class="hf-save hm-confirm"${who.length && !meet.busy ? "" : " disabled"}>${meet.busy ? "Empezando\u2026" : esc(what)}</button></div></section>`;
+  const LETTERS = "ABCDEFGH";
+  const NONE_TEXT = "Ninguna de estas opciones me convence. Tr\xE1iganme alternativas distintas de verdad, no variaciones de las mismas.";
+  function keepMeet(paint) {
+    const was = document.activeElement;
+    const id = was && ["hm-say", "hm-plan", "hm-topic"].includes(was.id) ? was.id : "";
+    const at = id ? [was.selectionStart, was.selectionEnd] : null;
+    paint();
+    if (!id) return;
+    const box = document.getElementById(id);
+    box?.focus();
+    box?.setSelectionRange(...at);
   }
   function leadsClaude() {
     const who = [...meet.continuing];
     return who.length !== 1 || who[0] === "Claude";
   }
-  function backersOf(m) {
-    const by = [...meet.options].flatMap((index) => m.options[index]?.by || []);
+  function backersOf(m, index) {
+    const by = m.options[index]?.by || [];
     const names = ["Claude", ...m.agents].filter((name) => by.some((one) => sameName(one, name)));
     return new Set(names.length ? names : ["Claude"]);
+  }
+  function toSteps() {
+    meetScreen.querySelector(".hm-steps")?.scrollIntoView({ block: "start" });
+  }
+  function planFor(m, index) {
+    return (m.plans || []).find((plan) => plan.option === index) || null;
+  }
+  function summaryHTML(text) {
+    const blocks = [];
+    for (const line of String(text || "").split("\n")) {
+      const pro = /^\s*(?:[+✓]\s*)?a favor\s*:\s*/iu.exec(line);
+      const con = /^\s*(?:[-−✗]\s*)?en contra\s*:\s*/iu.exec(line);
+      if (pro || con) blocks.push({ kind: pro ? "pro" : "con", lines: [line.slice((pro || con)[0].length)] });
+      else if (!line.trim()) blocks.push(null);
+      else if (blocks.length && blocks[blocks.length - 1]) blocks[blocks.length - 1].lines.push(line);
+      else blocks.push({ kind: "", lines: [line] });
+    }
+    return blocks.filter(Boolean).map((block) => `<p class="hv-text${block.kind ? ` hm-${block.kind}` : ""}">${block.kind ? `<small>${block.kind === "pro" ? "+ A favor" : "\u2212 En contra"}</small>` : ""}${textHTML(block.lines.join("\n"))}</p>`).join("");
+  }
+  function planView(m) {
+    const index = meet.review;
+    const saved = planFor(m, index);
+    const option = m.options[index];
+    const text = meet.plan?.option === index ? meet.plan.text : saved?.text ?? option.summary;
+    const changed = Boolean(saved) && text !== saved.text;
+    const version = (saved?.version || 1) + (changed ? 1 : 0);
+    const ok = Boolean(saved) && !changed && saved.approved === saved.version && text.trim().length > 0;
+    const own = text !== option.summary;
+    return { index, saved, option, text, version, ok, own, title: own ? "Tu propuesta" : `Opci\xF3n ${LETTERS[index]} \xB7 ${option.title}` };
+  }
+  function planNotice(view) {
+    const v = `v${view.version}`;
+    if (view.ok) return ["ok", `Aprobaste la ${v}. Ya se puede ejecutar.`];
+    const lost = meet.planLost ? "El plan cambi\xF3 y se anul\xF3 la aprobaci\xF3n anterior. " : "";
+    const tried = meet.planTried ? "Ejecuci\xF3n bloqueada. " : "";
+    if (!view.text.trim()) return ["warn", `${tried}Escrib\xED un plan para aprobarlo.`];
+    return [lost || tried ? "warn" : "", `${tried}${lost}${lost || tried ? `Aprob\xE1 la ${v} para continuar.` : `La ${v} est\xE1 pendiente de tu aprobaci\xF3n.`}`];
+  }
+  function planHTML(m) {
+    const view = planView(m);
+    const editing = Boolean(meet.plan?.editing);
+    const [tone, words] = planNotice(view);
+    const table = ["Claude", ...m.agents];
+    const chips = table.map((name) => {
+      const on = meet.continuing.has(name);
+      return `<button type="button" class="hm-chip${on ? " on" : ""}" data-continue="${esc(name)}" aria-pressed="${on}">${figure(name, 22)}<span>${esc(label(name))}</span></button>`;
+    }).join("");
+    const who = [...meet.continuing];
+    const byClaude = leadsClaude();
+    const hint = !who.length ? "Eleg\xED al menos una." : `Se abre una sesi\xF3n y ${byClaude ? "la dirige Claude" : `la toma ${label(who[0])}`}.`;
+    return `<section class="hm-plan" aria-label="Plan de la opci\xF3n ${LETTERS[view.index]}">
+      <button type="button" class="hm-link hm-compare">\u2190 Comparar de nuevo</button>
+      <div class="hm-panel">
+        <div class="hm-prow"><span class="hm-tag on" id="hm-pv">Plan v${view.version}</span><button type="button" class="hm-link hm-edit">${editing ? "Listo" : "Editar plan"}</button></div>
+        <h3 id="hm-ptitle">${esc(view.title)}</h3>
+        ${editing ? `<textarea id="hm-plan" class="hm-field" rows="8" maxlength="3000" aria-label="Texto del plan" placeholder="Escrib\xED c\xF3mo quer\xE9s que se haga.">${esc(view.text)}</textarea>` : `<div class="hm-ptext">${summaryHTML(view.text)}</div>`}
+      </div>
+      <p class="hm-notice ${tone}" id="hm-pnote" role="status">${esc(words)}</p>
+      <p class="hm-h2">\xBFQui\xE9n sigue?</p><div class="hm-pick">${chips}</div>
+      <p class="hm-muted">${esc(hint)}</p>
+      ${byClaude && who.length ? `<div class="ns-settings" role="group" aria-label="C\xF3mo trabaja Claude">${leadPills(ns.options)}</div>` : ""}
+      <div class="hm-acts">
+        <button type="button" class="hm-big hm-approve"${view.ok ? " hidden" : ""}${meet.busy ? " disabled" : ""}>Aprobar v${view.version}</button>
+        <button type="button" class="hm-big hm-run${view.ok ? "" : " quiet"}"${meet.busy ? " disabled" : ""}>${meet.busy === "run" ? "Abriendo la sesi\xF3n\u2026" : view.ok ? "Ejecutar \u2192" : "Ejecutar \xB7 Bloqueada"}</button>
+      </div>
+      <p class="hm-muted hm-center">Si cambi\xE1s el plan, ten\xE9s que volver a aprobarlo.</p>
+    </section>`;
+  }
+  function syncPlan(m) {
+    const view = planView(m);
+    const [tone, words] = planNotice(view);
+    const set = (id, text) => {
+      const el = meetScreen.querySelector(id);
+      if (el) el.textContent = text;
+    };
+    set("#hm-pv", `Plan v${view.version}`);
+    set("#hm-ptitle", view.title);
+    const note = meetScreen.querySelector("#hm-pnote");
+    if (note) {
+      note.className = `hm-notice ${tone}`;
+      note.textContent = words;
+    }
+    const approve = meetScreen.querySelector(".hm-approve");
+    if (approve) {
+      approve.hidden = view.ok;
+      approve.textContent = `Aprobar v${view.version}`;
+    }
+    const run = meetScreen.querySelector(".hm-run");
+    if (run) {
+      run.classList.toggle("quiet", !view.ok);
+      run.textContent = view.ok ? "Ejecutar \u2192" : "Ejecutar \xB7 Bloqueada";
+    }
+  }
+  async function planCall(m, path, body) {
+    const detail = await api(`/api/meetings/${encodeURIComponent(m.id)}/${path}`, { method: "POST", body });
+    if (meet.id !== m.id) return null;
+    meet.detail = detail;
+    return detail.meeting;
+  }
+  async function openPlan(m, index) {
+    meet.review = index;
+    meet.plan = null;
+    meet.planLost = false;
+    meet.planTried = false;
+    meet.result = null;
+    meet.continuing = backersOf(m, index);
+    meet.note = "";
+    paintOpenMeeting();
+    toSteps();
+    if (!ns.options) api("/api/sessions/options").then((data) => {
+      ns.options = data;
+      if (meet.id === m.id) keepMeet(paintOpenMeeting);
+    }).catch(() => void 0);
+    try {
+      const next = await planCall(m, "plan", { option: index });
+      if (!next || meet.review !== index) return;
+      meet.plan = { option: index, text: planFor(next, index)?.text ?? m.options[index].summary, editing: false };
+    } catch (error) {
+      meet.note = error.message;
+    }
+    if (meet.id === m.id) keepMeet(paintOpenMeeting);
+  }
+  async function keepPlan(m) {
+    const view = planView(m);
+    if (!view.text.trim()) {
+      meet.planTried = true;
+      return false;
+    }
+    if (view.saved && view.text === view.saved.text) return true;
+    if (view.saved?.approved) meet.planLost = true;
+    const next = await planCall(m, "plan", { option: view.index, text: view.text });
+    if (!next) return false;
+    meet.plan = { ...meet.plan, option: view.index, text: planFor(next, view.index)?.text ?? view.text };
+    return true;
+  }
+  async function planStep(m, kind) {
+    if (meet.busy) return;
+    const index = meet.review;
+    meet.note = "";
+    if (kind === "run" && !planView(m).ok) {
+      meet.planTried = true;
+      syncPlan(m);
+      return;
+    }
+    if (kind === "run" && !meet.continuing.size) {
+      meet.note = "Eleg\xED qui\xE9n sigue con esto.";
+      keepMeet(paintOpenMeeting);
+      return;
+    }
+    meet.busy = kind;
+    keepMeet(paintOpenMeeting);
+    try {
+      if (kind === "edit") {
+        if (meet.plan?.editing && !await keepPlan(meet.detail.meeting)) meet.plan.editing = true;
+        else meet.plan = { option: index, text: planView(meet.detail.meeting).text, editing: !meet.plan?.editing };
+      } else if (kind === "approve") {
+        if (await keepPlan(meet.detail.meeting)) {
+          const version = planFor(meet.detail.meeting, index)?.version;
+          await planCall(m, "approve", { option: index, version });
+          meet.plan = { ...meet.plan, editing: false };
+          meet.planLost = false;
+          meet.planTried = false;
+        }
+      } else {
+        const data = await api(`/api/meetings/${encodeURIComponent(m.id)}/choose`, {
+          method: "POST",
+          body: { options: [index], continuing: [...meet.continuing], ...leadsClaude() ? leadBody(ns.options) : {} }
+        });
+        if (meet.id === m.id) {
+          meet.detail = { ...meet.detail, meeting: data.meeting, sessions: data.sessions };
+          meet.result = { option: index, version: planFor(data.meeting, index)?.version || 1 };
+          meet.review = null;
+          meet.plan = null;
+        }
+      }
+    } catch (error) {
+      if (meet.id === m.id) {
+        meet.note = error.message;
+        meet.busy = false;
+        await refreshMeeting();
+      }
+    }
+    meet.busy = false;
+    if (meet.id !== m.id) return;
+    keepMeet(paintOpenMeeting);
+    if (kind === "run" && meet.review == null) toSteps();
+    if (kind === "edit" && meet.plan?.editing) meetScreen.querySelector("#hm-plan")?.focus();
+    paintSide();
+  }
+  function talkHTML(detail) {
+    const rounds = detail.rounds || [];
+    const said = detail.messages || [];
+    if (!rounds.length && !said.length) return "";
+    const table = detail.meeting.agents.length + 1;
+    const entries = [];
+    const waiting = /* @__PURE__ */ new Set();
+    rounds.forEach((round, index) => {
+      const next = rounds[index + 1]?.id || Infinity;
+      entries.push({ key: `r${round.id}`, at: round.at, author: "owner", text: round.text, files: round.files, quote: round.quote, note: round.to.length === table ? "Para toda la mesa" : `Para ${round.to.map(label).join(" y ")}` });
+      for (const row of round.answers) {
+        if (row.answer) entries.push({ key: `a${row.request_id}`, at: row.at || round.at, author: row.agent, text: row.answer, files: row.files || [] });
+        else if (!row.answered) waiting.add(label(row.agent));
+      }
+      if (round.to.includes("Claude") && next === Infinity && !said.some((message) => message.id > round.id)) waiting.add("Claude");
+    });
+    for (const message of said) {
+      const picked = message.choices ? pickedIn(rounds.filter((round) => round.id > message.id).map((round) => ({ quote: round.quote, text: round.text })), `m${message.id}`) : null;
+      entries.push({ key: `m${message.id}`, at: message.created_at, author: message.agent || "Claude", text: message.text, files: message.attachments || [], choices: message.choices, picked });
+    }
+    entries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    return `<p class="hm-h2">Conversaci\xF3n</p>${chatLog(entries, /* @__PURE__ */ new Set(), false)}${waiting.size ? `<p class="hv-wait" role="status">Esperando a ${esc([...waiting].join(", "))}\u2026</p>` : ""}`;
+  }
+  function sayHTML(m) {
+    const table = ["Claude", ...m.agents];
+    const to = meet.to ? label(meet.to) : "Toda la mesa";
+    return `<footer class="hv-foot hv-compose hm-say">
+      ${meet.tuning ? modelRows(table, m.models || {}) : ""}
+      ${trayHTML()}
+      <div class="hv-field"><textarea id="hm-say" rows="1" maxlength="3000" aria-label="Seguir pidiendo en la reuni\xF3n" placeholder="Segu\xED pidiendo en la reuni\xF3n\u2026">${esc(meet.draft)}</textarea>
+        <button type="button" class="ns-send hm-send" aria-label="Enviar"${sayReady() ? "" : " disabled"}>${ICON.send}</button></div>
+      <div class="hm-tools"><button type="button" class="ns-chip hm-attach" aria-label="Adjuntar fotos, videos o documentos">${ICON.clip}<span>Adjuntar</span></button>
+        <button type="button" class="ns-chip hm-to" aria-haspopup="menu" aria-label="Para: ${esc(to)}"><span>Para: ${esc(to)}</span>${ICON.chevron}</button><span class="ns-spacer"></span>
+        <button type="button" class="ns-chip hm-tune" aria-expanded="${meet.tuning}"><span>${meet.busy === true ? "Enviando\u2026" : "Modelos"}</span>${ICON.chevron}</button></div>
+    </footer>`;
+  }
+  function sayReady() {
+    return (meet.draft.trim().length > 0 || meet.files.length > 0) && !meet.busy;
+  }
+  function bindSay(m) {
+    const again = () => keepMeet(paintOpenMeeting);
+    const area = meetScreen.querySelector("#hm-say");
+    const send = meetScreen.querySelector(".hm-send");
+    if (!area) return;
+    const fit = () => {
+      area.style.height = "auto";
+      area.style.height = `${Math.min(area.scrollHeight, 160)}px`;
+    };
+    fit();
+    area.addEventListener("input", () => {
+      meet.draft = area.value;
+      send.disabled = !sayReady();
+      fit();
+    });
+    area.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing && matchMedia("(pointer: fine)").matches) {
+        event.preventDefault();
+        sayInMeeting(m);
+      }
+    });
+    send.addEventListener("click", () => sayInMeeting(m));
+    bindFiles(again);
+    bindModels(m.models || (m.models = {}), again);
+    meetScreen.querySelector(".hm-tune").addEventListener("click", () => {
+      meet.tuning = !meet.tuning;
+      again();
+    });
+    meetScreen.querySelector(".hm-to").addEventListener("click", (event) => openMenu(event.currentTarget, [
+      { head: "\xBFA qui\xE9n se lo ped\xEDs?" },
+      { text: "Toda la mesa", note: "Cada una contesta y Claude junta", on: !meet.to, act: () => {
+        meet.to = "";
+        again();
+      } },
+      ...["Claude", ...m.agents].map((name) => ({ text: label(name), on: meet.to === name, act: () => {
+        meet.to = name;
+        again();
+      } }))
+    ]));
+  }
+  async function sayInMeeting(m, quick) {
+    if (!quick && !sayReady()) return;
+    meet.busy = meet.busy || true;
+    meet.note = "";
+    keepMeet(paintOpenMeeting);
+    let sent = false;
+    try {
+      const attachment_ids = quick ? [] : await uploadFiles();
+      const to = quick ? quick.to : meet.to;
+      const detail = await api(`/api/meetings/${encodeURIComponent(m.id)}/ask`, {
+        method: "POST",
+        body: { text: quick ? quick.text : meet.draft.trim(), to: to ? [to] : [], ...quick?.quote ? { quote: quick.quote } : {}, models: Object.fromEntries(["Claude", ...m.agents].filter((name) => seatOf(name)?.models?.length).map((name) => [name, m.models?.[name] || ""])), attachment_ids }
+      });
+      sent = true;
+      if (meet.id === m.id) {
+        meet.detail = detail;
+        if (!quick) {
+          meet.draft = "";
+          dropFiles();
+        }
+      }
+    } catch (error) {
+      if (meet.id === m.id) meet.note = error.message;
+    }
+    meet.busy = false;
+    if (meet.id !== m.id) return;
+    keepMeet(paintOpenMeeting);
+    const body = meetScreen.querySelector(".hv-body");
+    if (sent || meet.note) body?.scrollTo({ top: body.scrollHeight });
+    paintSide();
   }
   function paintOpenMeeting() {
     const detail = meet.detail;
@@ -2116,7 +2798,10 @@ ${task.context}` : "";
     }
     const m = detail.meeting;
     const answers = new Map((detail.answers || []).map((row) => [row.agent, row]));
-    const now = MEET_STEPS.findIndex(([key]) => key === m.status);
+    const taken = (index) => (m.picks || []).some((pick) => pick.option === index);
+    if (meet.review != null && (!m.options[meet.review] || taken(meet.review))) meet.review = null;
+    const reviewing = meet.review != null;
+    const now = ["convocada", "investigando"].includes(m.status) ? 0 : reviewing ? 2 : m.status === "elegida" ? 3 : 1;
     const stateOf = (name) => {
       if (name === "Claude") return m.status === "convocada" ? "Por arrancar" : m.status === "investigando" ? "Investiga y modera" : "Dirige";
       if (m.status === "convocada") return "Esperando";
@@ -2125,93 +2810,105 @@ ${task.context}` : "";
       if (row.answered) return "Contest\xF3";
       return m.status === "investigando" ? "Investigando\u2026" : "Sin respuesta";
     };
-    const steps = MEET_STEPS.map(([, word2], index) => `<li class="${index < now ? "done" : index === now ? "now" : ""}">${word2}</li>`).join("");
-    const note = m.status === "convocada" ? window.hermesDe?.waker ? `${label(window.hermesDe.waker)} est\xE1 abriendo a Claude para que la dirija.` : "Claude la arranca apenas lee el chat." : m.status === "investigando" ? "Cada IA investiga por su lado. Cuando contesten, Claude junta todo y te trae las opciones." : m.status === "opciones" ? "Eleg\xED una o varias. Cada una abre su propia sesi\xF3n." : m.options.length > (m.picks || []).length ? "Cada opci\xF3n elegida tiene su sesi\xF3n. Pod\xE9s sumar otra cuando quieras." : "Cada opci\xF3n elegida tiene su sesi\xF3n.";
+    const steps = MEET_STEPS.map((word2, index) => `<li class="${index < now ? "done" : index === now ? "now" : ""}"${index === now ? ' aria-current="step"' : ""}>${index + 1} \xB7 ${word2}</li>`).join("");
+    const left = m.options.some((_, index) => !taken(index));
+    const note = m.status === "convocada" ? window.hermesDe?.waker ? `${label(window.hermesDe.waker)} est\xE1 abriendo a Claude para que la dirija.` : "Claude la arranca apenas lee el chat." : m.status === "investigando" ? "Cada IA investiga por su lado. Cuando contesten, Claude junta todo y te trae las opciones." : reviewing ? "Le\xE9 el plan, cambialo si hace falta y aprobalo. Sin tu aprobaci\xF3n no se ejecuta nada." : m.status === "opciones" ? "Compar\xE1 las opciones y eleg\xED una: se abre como un plan para que lo aprob\xE9s." : left ? "Lo que aprobaste ya tiene su sesi\xF3n. Pod\xE9s sumar otra opci\xF3n cuando quieras." : "Lo que aprobaste ya tiene su sesi\xF3n.";
     const options = m.options.map((option, index) => {
-      const chosen = (m.picks || []).some((pick) => pick.option === index);
-      const picking = meet.options.has(index);
+      const chosen = taken(index);
       const opened = (detail.sessions || []).find((row) => row.option === index);
+      const plan = planFor(m, index);
       const [sword, stone] = STATUS[opened?.status] || STATUS.open;
-      return `<article class="hm-option${chosen ? " chosen" : ""}${picking ? " picking" : ""}">
-          <div class="hm-ohead"><span class="hm-num">${index + 1}</span><h3>${esc(option.title)}</h3></div>
-          ${m.recommended === index || chosen ? `<p class="hm-tags">${m.recommended === index ? '<span class="hm-tag">Recomendada</span>' : ""}${chosen ? '<span class="hm-tag on">Elegida</span>' : ""}</p>` : ""}
-          <p class="hv-text">${textHTML(option.summary)}</p>
+      const tags = [
+        m.recommended === index ? '<span class="hm-tag">Recomendada</span>' : "",
+        chosen ? `<span class="hm-tag on">En marcha${plan ? ` \xB7 plan v${plan.version}` : ""}</span>` : plan ? `<span class="hm-tag on">Plan v${plan.version} ${plan.approved === plan.version ? "aprobado" : "sin aprobar"}</span>` : ""
+      ].join("");
+      return `<article class="hm-option${chosen ? " chosen" : ""}">
+          <div class="hm-ohead"><span class="hm-num">${LETTERS[index]}</span><h3>${esc(option.title)}</h3></div>
+          ${tags ? `<p class="hm-tags">${tags}</p>` : ""}
+          <div class="hm-osum">${summaryHTML(chosen && plan ? plan.text : option.summary)}</div>
           ${option.by?.length ? `<p class="hm-by">Propone: ${esc(option.by.map(label).join(", "))}</p>` : ""}
           ${opened ? `<button type="button" class="hm-session" data-session="${esc(opened.task_id)}"><span class="hs-dot ${stone}" aria-hidden="true"></span><span>Ver la sesi\xF3n</span><small>${esc(sword)} \xB7 ${esc(label(opened.lead))}</small>${ICON.chevron}</button>` : ""}
-          ${!chosen && ["opciones", "elegida"].includes(m.status) ? `<button type="button" class="hm-pickit${picking ? " on" : ""}" data-option="${index}" aria-pressed="${picking}">${picking ? `${ICON.check}<span>Marcada</span>` : `<span>${m.status === "elegida" ? "Sumar esta" : "Elegir esta"}</span>`}</button>` : ""}
+          ${!chosen && ["opciones", "elegida"].includes(m.status) ? `<button type="button" class="hm-pickit" data-review="${index}"><span>${plan ? `Seguir con el plan v${plan.version}` : `Elegir ${LETTERS[index]}`} \u2192</span></button>` : ""}
         </article>`;
     }).join("");
-    const replies = (detail.answers || []).filter((row) => row.answer).map((row) => `<details class="hm-reply"><summary><span class="hm-rfig">${figure(row.agent, 22)}</span><span>${esc(label(row.agent))}</span><em>${row.answered ? "Contest\xF3" : "Avance"}</em></summary><p class="hv-text">${textHTML(row.answer)}</p></details>`).join("");
+    const replies = (detail.answers || []).filter((row) => row.answer).map((row) => `<details class="hm-reply"><summary><span class="hm-rfig">${figure(row.agent, 22)}</span><span>${esc(label(row.agent))}</span><em>${row.answered ? "Contest\xF3" : "Avance"}</em></summary><p class="hv-text">${textHTML(row.answer)}</p>${row.files?.length ? `<div class="bub only-files hm-files">${filesOf(row.files)}</div>` : ""}</details>`).join("");
     const [word] = meetStatus(m);
-    const sameOpen = meet.painted === m.id;
-    meet.painted = m.id;
+    const sameOpen = meet.painted === `${m.id}:${reviewing}`;
+    meet.painted = `${m.id}:${reviewing}`;
+    const held = meetingItems(detail);
+    const shown = meet.result && taken(meet.result.option) ? meet.result : null;
+    const compare = options ? `<p class="hm-h2">${m.status === "elegida" ? "Opciones" : "Compar\xE1 las opciones"}</p><div class="hm-options hm-grid">${options}</div>
+        ${left && ["opciones", "elegida"].includes(m.status) ? `<button type="button" class="hm-outline hm-none"${meet.busy ? " disabled" : ""}>${meet.busy === "none" ? "Pidiendo otras\u2026" : "Ninguna me convence"}</button>
+        <p class="hm-muted hm-center">Solo vos aprob\xE1s el plan, aunque todas las IAs coincidan.</p>` : ""}` : "";
     repaint(meetScreen, `<div class="hv">
       ${meetHead("Reuni\xF3n", `${esc(word)} \xB7 ${esc(when(m.created_at))}`)}
       <div class="hv-body">
         ${tableHTML(["Claude", ...m.agents], esc(m.topic), stateOf)}
         <ol class="hm-steps" aria-label="Avance de la reuni\xF3n">${steps}</ol>
         <p class="hm-muted hm-center">${esc(note)}</p>
-        ${m.understanding ? `<article class="hv-ask"><p class="hm-kicker">Lo que entendimos</p><p class="hv-text">${textHTML(m.understanding)}</p></article>` : ""}
-        ${options ? `<p class="hm-h2">Opciones</p><div class="hm-options">${options}</div>${meet.options.size ? continueHTML(m) : ""}` : ""}
-        ${replies ? `<p class="hm-h2">Lo que trajo cada IA</p>${replies}` : ""}
+        <button type="button" class="hm-outline hm-open-files">${ICON.folder}<span>Archivos de la reuni\xF3n</span><small>${held.length}</small></button>
+        ${detail.files?.length ? `<div class="bub only-files hm-files">${filesOf(detail.files)}</div>` : ""}
+        ${shown ? `<p class="hm-notice ok" role="status">Aprobaste la v${shown.version} de la opci\xF3n ${LETTERS[shown.option]} y ya tiene su sesi\xF3n. Ah\xED ves c\xF3mo avanza.</p>` : ""}
+        ${reviewing ? planHTML(m) : `${m.understanding ? `<article class="hv-ask"><p class="hm-kicker">Lo que entendimos</p><p class="hv-text">${textHTML(m.understanding)}</p></article>` : ""}${compare}`}
+        ${!reviewing && replies ? `<p class="hm-h2">Lo que trajo cada IA</p>${replies}` : ""}
+        ${m.status === "elegida" && !(detail.sessions || []).length ? '<button type="button" class="hm-pickit hm-chat">Ir al chat</button>' : ""}
+        ${talkHTML(detail)}
         ${meet.note ? `<p class="hm-error" role="status">${esc(meet.note)}</p>` : ""}
       </div>
-      ${m.status === "elegida" && !(detail.sessions || []).length ? '<footer class="hv-foot"><button type="button" class="hv-write hm-chat">Ir al chat</button></footer>' : ""}
+      ${sayHTML(m)}
     </div>`, sameOpen);
     bindMeetCommon();
-    meetScreen.querySelectorAll("[data-option]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const index = Number(button.dataset.option);
-        const mine = [...meet.continuing].sort().join() !== [...backersOf(m)].sort().join() && meet.options.size > 0;
-        if (meet.options.has(index)) meet.options.delete(index);
-        else meet.options.add(index);
-        if (!mine) meet.continuing = backersOf(m);
-        meet.note = "";
-        paintOpenMeeting();
-        if (!ns.options) api("/api/sessions/options").then((data) => {
-          ns.options = data;
-          if (meet.id === m.id) paintOpenMeeting();
-        }).catch(() => void 0);
-      });
-    });
+    bindSay(m);
+    meetScreen.querySelector(".hm-open-files")?.addEventListener("click", () => openViewer(held, { title: "Archivos de la reuni\xF3n" }));
+    meetScreen.querySelectorAll("[data-review]").forEach((button) => button.addEventListener("click", () => openPlan(m, Number(button.dataset.review))));
     meetScreen.querySelectorAll("[data-session]").forEach((button) => button.addEventListener("click", () => showSession(button.dataset.session)));
-    bindLeadPills(meetScreen, ns.options, paintOpenMeeting);
-    meetScreen.querySelectorAll("[data-continue]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const name = button.dataset.continue;
-        if (meet.continuing.has(name)) meet.continuing.delete(name);
-        else meet.continuing.add(name);
-        paintOpenMeeting();
-      });
+    meetScreen.querySelector(".hm-none")?.addEventListener("click", async () => {
+      if (meet.busy) return;
+      meet.busy = "none";
+      keepMeet(paintOpenMeeting);
+      await sayInMeeting(m, { text: NONE_TEXT, to: "" });
     });
-    meetScreen.querySelector(".hm-cancel")?.addEventListener("click", () => {
-      meet.options = /* @__PURE__ */ new Set();
-      paintOpenMeeting();
-    });
-    meetScreen.querySelector(".hm-confirm")?.addEventListener("click", async () => {
-      if (!meet.options.size || !meet.continuing.size) return;
-      meet.busy = true;
-      paintOpenMeeting();
-      try {
-        const data = await api(`/api/meetings/${encodeURIComponent(m.id)}/choose`, {
-          method: "POST",
-          body: { options: [...meet.options], continuing: [...meet.continuing], ...leadsClaude() ? leadBody(ns.options) : {} }
-        });
-        meet.detail = { ...meet.detail, meeting: data.meeting, sessions: data.sessions };
-        meet.options = /* @__PURE__ */ new Set();
-      } catch (error) {
-        meet.note = error.message;
-        await refreshMeeting();
-      }
-      meet.busy = false;
-      paintOpenMeeting();
-      paintSide();
+    bindChoices(meetScreen, (ref, text) => {
+      const quote = state.quotables[ref];
+      if (quote) sayInMeeting(m, { text, to: "Claude", quote });
+    }, () => {
+      meet.to = "Claude";
+      keepMeet(paintOpenMeeting);
+      meetScreen.querySelector("#hm-say")?.focus();
     });
     meetScreen.querySelector(".hm-chat")?.addEventListener("click", () => {
       const to = m.continuing.length === 1 ? m.continuing[0] : "Claude";
       leaveMeeting();
       bridge()?.showChat(to);
       paintSide();
+    });
+    if (!reviewing) return;
+    bindLeadPills(meetScreen, ns.options, () => keepMeet(paintOpenMeeting));
+    meetScreen.querySelectorAll("[data-continue]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const name = button.dataset.continue;
+        if (meet.continuing.has(name)) meet.continuing.delete(name);
+        else meet.continuing.add(name);
+        keepMeet(paintOpenMeeting);
+      });
+    });
+    meetScreen.querySelector(".hm-compare").addEventListener("click", async () => {
+      if (meet.plan?.editing) await keepPlan(m).catch(() => false);
+      meet.review = null;
+      meet.plan = null;
+      meet.note = "";
+      paintOpenMeeting();
+      toSteps();
+    });
+    meetScreen.querySelector(".hm-edit").addEventListener("click", () => planStep(m, "edit"));
+    meetScreen.querySelector(".hm-approve").addEventListener("click", () => planStep(m, "approve"));
+    meetScreen.querySelector(".hm-run").addEventListener("click", () => planStep(m, "run"));
+    const draft = meetScreen.querySelector("#hm-plan");
+    draft?.addEventListener("input", () => {
+      const before = planView(m);
+      meet.plan = { option: meet.review, text: draft.value, editing: true };
+      if (before.ok || before.saved?.approved) meet.planLost = true;
+      syncPlan(m);
     });
   }
   let paintedKey = "";
@@ -2234,7 +2931,7 @@ ${task.context}` : "";
     if (meet.mode === "open" && meet.id) {
       const row = (snapshot?.meetings || []).find((item) => item.id === meet.id);
       const opened = new Set((row?.picks || []).map((pick) => pick.task_id));
-      const cards = tasks.filter((task) => row?.consulta_id && task.consulta_id === row.consulta_id || opened.has(task.id));
+      const cards = tasks.filter((task) => task.consulta_id && (row?.consultas || [row?.consulta_id]).includes(task.consulta_id) || opened.has(task.id));
       const meetKey = `${row?.updated_at || ""}|${cards.map((task) => `${task.status}:${task.updated_at}`).join(",")}`;
       if (meetKey !== meet.key) {
         meet.key = meetKey;
@@ -2250,7 +2947,7 @@ ${task.context}` : "";
       if (!list.querySelector(".hs-new, .hs-rename")) paintSide();
       if (state.current && state.detail) paintSession(state.detail);
       if (state.card && !state.editingArquetipo && !state.askingRoutine) paintCard();
-      if (meet.mode === "open" || meet.mode === "new" && document.activeElement?.id !== "hm-topic") paintMeeting();
+      if (meet.mode === "open" || meet.mode === "new" && document.activeElement?.id !== "hm-topic") keepMeet(paintMeeting);
       if (document.body.dataset.view === "new-agent" && (na.done || !naScreen.contains(document.activeElement))) paintNewAgent();
       if (document.body.dataset.view === "kit") paintKit();
     },
@@ -2264,6 +2961,10 @@ ${task.context}` : "";
     openMe,
     bindReplies,
     quoteHTML,
+    choicesHTML,
+    bindChoices,
+    pickedIn,
+    openViewer,
     onSnapshot(snapshot) {
       onSnapshot(snapshot);
       if (resumed) return;

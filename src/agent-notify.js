@@ -22,12 +22,39 @@ function whyOf(payload) {
   if (payload.type === "task") return payload.title ? `Te pidieron algo: \xAB${payload.title}\xBB.` : "Te pidieron algo.";
   return "Te mandaron un mensaje.";
 }
-async function notifyAgent(store, payload) {
-  if (await needsWaking(store.sql, payload.to)) return wake(store, { agent: payload.to, why: whyOf(payload), subject: `${payload.type}:${payload.id}` });
+async function notifyAgent(store, payload, model) {
+  if (await needsWaking(store.sql, payload.to)) return wake(store, { agent: payload.to, why: whyOf(payload), subject: `${payload.type}:${payload.id}`, model });
   return postAddressedWebhook(loadChatWebhook(), payload);
+}
+async function notifyCards(store, tasks, from, consultaId, extra = {}) {
+  const notified = {};
+  const files = extra.attachments ?? [];
+  const lines = files.length ? `
+
+Archivos adjuntos (se bajan con el token de Hermes, cabecera Authorization: Bearer):
+${files.map((file) => `- ${file.name}: ${file.url}`).join("\n")}` : "";
+  await Promise.all(tasks.map(async (task) => {
+    const sent = await notifyAgent(store, {
+      type: "task",
+      from,
+      to: task.assignee,
+      id: task.id,
+      title: task.title,
+      text: `${task.objective}${lines}`,
+      parent: null,
+      task_id: task.id,
+      consulta_id: consultaId,
+      read_only: true,
+      ...files.length ? { attachments: files } : {},
+      created_at: task.created_at
+    }, extra.models?.[task.assignee]);
+    notified[task.assignee] = sent ? sent.ok : await needsWaking(store.sql, task.assignee) ? null : false;
+  }));
+  return notified;
 }
 export {
   findHermesAgent,
   findKitAgent,
-  notifyAgent
+  notifyAgent,
+  notifyCards
 };

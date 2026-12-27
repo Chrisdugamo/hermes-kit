@@ -21,6 +21,14 @@ function linkedFileIds(text) {
 function withoutFileLinks(text, ids) {
   return text.replace(MARKDOWN_FILE, (all, words, id) => ids.has(id) ? words.trim() : all).replace(BARE_FILE, (all, id) => ids.has(id) ? "" : all).replace(/\(\s*\)|<\s*>/gu, "").replace(/[ \t]+$/gmu, "").replace(/\n{3,}/gu, "\n\n").trim();
 }
+function sniffOffice(bytes) {
+  if (!bytes.includes("[Content_Types].xml")) return null;
+  const office = "application/vnd.openxmlformats-officedocument";
+  if (bytes.includes("word/document.xml")) return { mime: `${office}.wordprocessingml.document`, ext: "docx" };
+  if (bytes.includes("xl/workbook.xml")) return { mime: `${office}.spreadsheetml.sheet`, ext: "xlsx" };
+  if (bytes.includes("ppt/presentation.xml")) return { mime: `${office}.presentationml.presentation`, ext: "pptx" };
+  return null;
+}
 function sniffFile(bytes) {
   if (bytes.length < 12) return null;
   if (bytes[0] === 137 && bytes.subarray(1, 4).toString("latin1") === "PNG") return { mime: "image/png", ext: "png" };
@@ -29,6 +37,7 @@ function sniffFile(bytes) {
   if (head.startsWith("GIF8")) return { mime: "image/gif", ext: "gif" };
   if (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") return { mime: "image/webp", ext: "webp" };
   if (head.startsWith("%PDF")) return { mime: "application/pdf", ext: "pdf" };
+  if (head.startsWith("PK")) return sniffOffice(bytes);
   if (head.slice(4, 8) === "ftyp") {
     const brand = head.slice(8, 12).toLowerCase();
     if (brand.startsWith("hei") || brand === "mif1" || brand === "msf1") return { mime: "image/heic", ext: "heic" };
@@ -37,10 +46,39 @@ function sniffFile(bytes) {
   }
   return null;
 }
-function mustBeKnownFile(bytes) {
-  const kind = sniffFile(bytes);
-  if (!kind) throw new BoardError("invalid_input", "Solo se aceptan im\xE1genes (PNG, JPG, WEBP, GIF, HEIC), PDF o video MP4/MOV.");
+const HTML_MIME = "text/html";
+const TEXT_MAX_BYTES = 1e6;
+function sniffText(bytes, name = "") {
+  if (bytes.length === 0 || bytes.length > TEXT_MAX_BYTES) return null;
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+  if (/[\u0000-\u0008\u000b\u000e-\u001f]/u.test(text)) return null;
+  const ext = /\.([a-z0-9]{2,8})$/iu.exec(name.trim())?.[1]?.toLowerCase() ?? "";
+  if (/^\ufeff?\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype html|html)[\s>]/iu.test(text) || ext === "html" || ext === "htm") return { mime: HTML_MIME, ext: "html" };
+  if (ext === "md" || ext === "markdown") return { mime: "text/markdown", ext: "md" };
+  if (ext === "txt") return { mime: "text/plain", ext: "txt" };
+  return null;
+}
+function mustBeKnownFile(bytes, name = "") {
+  const kind = sniffFile(bytes) ?? sniffText(bytes, name);
+  if (!kind) {
+    throw new BoardError("invalid_input", "Solo se aceptan im\xE1genes (PNG, JPG, WEBP, GIF, HEIC), PDF, Word, Excel, PowerPoint, video MP4/MOV, p\xE1ginas HTML y notas de texto o Markdown.");
+  }
   return kind;
+}
+const OPEN_AS_IS = /^(?:image\/(?:png|jpeg|gif|webp|heic)|video\/(?:mp4|quicktime)|application\/pdf|application\/vnd\.openxmlformats-officedocument\.)/u;
+function attachmentHeaders(mime) {
+  const type = (mime || "application/octet-stream").toLowerCase();
+  if (OPEN_AS_IS.test(type)) return { "content-type": type, "x-content-type-options": "nosniff" };
+  return {
+    "content-type": /^text\//u.test(type) ? `${type.split(";")[0]}; charset=utf-8` : type,
+    "x-content-type-options": "nosniff",
+    "content-security-policy": "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'"
+  };
 }
 function tidyFileName(raw, kind) {
   const base = (raw ?? "").split(/[\\/]/u).pop().replace(/[\r\n"<>|?*]/gu, "").trim().slice(0, 120);
@@ -100,13 +138,17 @@ function firstFormFile(body, contentType) {
 export {
   DOWNLOAD_MAX_BYTES,
   FILE_PATH,
+  HTML_MIME,
+  TEXT_MAX_BYTES,
   UPLOAD_MAX_BYTES,
+  attachmentHeaders,
   downloadFile,
   fileIdOf,
   firstFormFile,
   linkedFileIds,
   mustBeKnownFile,
   sniffFile,
+  sniffText,
   throughDoor,
   tidyFileName,
   withoutFileLinks

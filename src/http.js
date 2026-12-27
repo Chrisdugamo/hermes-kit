@@ -9,11 +9,11 @@ import { chatFromOwner } from "./chat-route.js";
 import { createDotServer, dotRoute, loadDot, uploadKey, uploadRoute, withDot } from "./dot.js";
 import { CLAUDE_DOOR, claudeRoute, createDuetServer, DUET_DOOR, duetRoute, loadClaudeDoor, loadDuet } from "./duet.js";
 import { cameIn, forgetWaker, loadWaker, registerWakeFailed, saveWaker, tryWake } from "./despertar.js";
-import { firstFormFile, mustBeKnownFile, tidyFileName, UPLOAD_MAX_BYTES } from "./files.js";
+import { attachmentHeaders, firstFormFile, mustBeKnownFile, tidyFileName, UPLOAD_MAX_BYTES } from "./files.js";
 import { BoardError } from "./errors.js";
 import { agentCard, setArquetipo } from "./ficha.js";
 import { createFolder, deleteFolder, listFolders, placeTask, renameFolder } from "./folders.js";
-import { callMeeting, chooseMeetingOption, meetingDetail, meetingSeats } from "./meetings.js";
+import { approveMeetingPlan, askInMeeting, callMeeting, chooseMeetingOption, meetingDetail, meetingSeats, saveMeetingPlan } from "./meetings.js";
 import { addWorkdir, createSession, finishSession, quoteFrom, sessionDetail, sessionMessage, workdirOptions } from "./sessions.js";
 import {
   addOptions,
@@ -671,7 +671,7 @@ async function serveDotUpload(req, res, url, store, origin) {
     const body = await readRaw(req, UPLOAD_MAX_BYTES + (fromForm ? 4096 : 0));
     const part = fromForm ? firstFormFile(body, type) : { name: url.searchParams.get("name") ?? "", bytes: body };
     if (!part || part.bytes.length === 0) throw new BoardError("invalid_input", "No lleg\xF3 ning\xFAn archivo.");
-    const kind = mustBeKnownFile(part.bytes);
+    const kind = mustBeKnownFile(part.bytes, part.name);
     const saved = await store.addPendingFile({ name: tidyFileName(part.name, kind), mime: kind.mime, bytes: part.bytes });
     if (fromForm) {
       page(`<h1>Archivo recibido</h1>
@@ -997,7 +997,24 @@ async function serveMeetings(req, res, url, store) {
   }
   if (req.method === "POST" && rest === "") {
     const body = await readBody(req, 2e4);
-    await servePanelRead(res, async () => ({ meeting: await callMeeting(store, { topic: body?.topic, agents: body?.agents }) }));
+    await servePanelRead(res, async () => ({ meeting: await callMeeting(store, { topic: body?.topic, agents: body?.agents, models: body?.models, attachment_ids: body?.attachment_ids }) }));
+    return;
+  }
+  const ask = /^(meet_[a-f0-9]{16})\/ask$/u.exec(rest);
+  if (req.method === "POST" && ask?.[1]) {
+    const body = await readBody(req, 2e4) ?? {};
+    const id = ask[1];
+    await servePanelRead(res, () => askInMeeting(store, id, { text: body.text, to: body.to, models: body.models, attachment_ids: body.attachment_ids, quote: body.quote }));
+    return;
+  }
+  const plan = /^(meet_[a-f0-9]{16})\/(plan|approve)$/u.exec(rest);
+  if (req.method === "POST" && plan?.[1]) {
+    const body = await readBody(req, 2e4) ?? {};
+    const id = plan[1];
+    await servePanelRead(
+      res,
+      () => plan[2] === "plan" ? saveMeetingPlan(store, id, { option: body.option, text: body.text }) : approveMeetingPlan(store, id, { option: body.option, version: body.version })
+    );
     return;
   }
   if (req.method === "POST" && choose?.[1]) {
@@ -1098,7 +1115,7 @@ async function serveChatUpload(req, res, url, store) {
   }
   try {
     const bytes = await readRaw(req, UPLOAD_MAX_BYTES);
-    const kind = mustBeKnownFile(bytes);
+    const kind = mustBeKnownFile(bytes, url.searchParams.get("name") ?? "");
     const saved = await store.addPendingFile({ name: tidyFileName(url.searchParams.get("name"), kind), mime: kind.mime, bytes });
     sendJson(res, 200, { file_id: saved.id, name: saved.name, mime: saved.mime, size: saved.size });
   } catch (error) {
@@ -1131,11 +1148,12 @@ async function serveAttachment(req, res, store, id) {
     sendJson(res, 404, { error: "not_found" });
     return;
   }
-  const filename = file.name.replace(/["\r\n]/g, "");
+  const plain = file.name.normalize("NFKD").replace(/[^\x20-\x7e]/gu, "").replace(/["\\]/gu, "").trim() || "archivo";
+  const filename = `${plain}"; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/gu, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`)}`;
   res.writeHead(200, {
-    "content-type": file.mime || "application/octet-stream",
+    ...attachmentHeaders(file.mime),
     "content-length": bytes.length,
-    "content-disposition": `inline; filename="${filename}"`,
+    "content-disposition": `inline; filename="${filename}`,
     etag,
     "cache-control": "private, no-cache"
   });

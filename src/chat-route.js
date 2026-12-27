@@ -53,7 +53,7 @@ async function chatFromOwner(store, input) {
     taskId: input.taskId ?? null,
     quote: input.quote ?? null
   });
-  if (recipient.kind === "manager") return { message, to: recipient.name, notified: await wakeForChat(store, message) };
+  if (recipient.kind === "manager") return { message, to: recipient.name, notified: await wakeForChat(store, message, { model: input.model }) };
   if (recipient.kind === "duet") return { message, to: recipient.name, notified: null };
   if (recipient.kind === "dot" || recipient.kind === "mac" || recipient.kind === "kit") {
     const sent2 = await wake(store, { agent: recipient.name, why: `${ownerName()} te escribi\xF3${message.task_id ? " en una sesi\xF3n" : ""}.`, subject: `chat:${message.id}` });
@@ -102,28 +102,42 @@ async function filesFromUrls(urls) {
   const files = [];
   for (const url of urls ?? []) {
     const bytes = await downloadFile(url);
-    const kind = mustBeKnownFile(bytes);
     let name = "";
     try {
       name = decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "");
     } catch {
       name = "";
     }
+    const kind = mustBeKnownFile(bytes, name);
     files.push({ name: tidyFileName(name, kind), mime: kind.mime, bytes });
   }
   return files;
 }
+const ARTIFACT_MAX_CHARS = 4e5;
+function pageAsFile(html, name) {
+  const bytes = Buffer.from(html, "utf8");
+  const kind = mustBeKnownFile(bytes, "pagina.html");
+  if (!/<(?:!doctype html|html)[\s>]/iu.test(html.slice(0, 2e3))) {
+    throw new BoardError("invalid_input", "La p\xE1gina tiene que ser un documento HTML completo: empez\xE1 con <!doctype html>.");
+  }
+  const base = tidyFileName(name || "artefacto.html", kind).replace(/\.[a-z0-9]{2,5}$/iu, "");
+  return { name: `${base}.html`, mime: kind.mime, bytes };
+}
 async function chatToOwner(store, input) {
   const who = await resolveRecipient(store, input.from);
   const shown = await linkedFilesAsAttachments(store, input);
-  const taskId = input.taskId !== void 0 ? input.taskId : await sessionOfReply(store, who);
+  const last = await lastPlace(store, who);
+  const taskId = input.taskId !== void 0 ? input.taskId : input.meetingId ? null : last?.task_id ?? null;
+  const meetingId = taskId ? null : input.meetingId !== void 0 ? input.meetingId : last?.meeting_id ?? null;
   const message = await store.addChat({
     author: who.kind === "manager" || who.kind === "duet" ? "claude" : who.kind === "dot" ? "dot" : "elon",
     agent: who.kind === "grok" || who.kind === "duet" || who.kind === "mac" || who.kind === "kit" ? who.name : null,
     text: shown.text,
     attachments: input.attachments,
     attachmentIds: shown.attachmentIds,
-    taskId
+    taskId,
+    meetingId,
+    choices: input.choices ?? null
   });
   await notifyChatReply(store, message.text, shortName(who.name));
   if (taskId && message.attachments.length > 0) {
@@ -144,10 +158,9 @@ async function deliveredByMessage(store, from, taskId, text, fileIds) {
   });
   return true;
 }
-async function sessionOfReply(store, who) {
+async function lastPlace(store, who) {
   const last = await store.latestFromOwner(who.stored);
-  if (!last?.task_id) return null;
-  return Date.now() - Date.parse(last.created_at) < DAY_MS ? last.task_id : null;
+  return last && Date.now() - Date.parse(last.created_at) < DAY_MS ? last : null;
 }
 async function linkedFilesAsAttachments(store, input) {
   const ids = [...new Set(input.attachmentIds ?? [])];
@@ -174,12 +187,14 @@ async function notesFromOwner(store, who, now = Date.now()) {
     text: message.text,
     at: message.created_at,
     ...message.task_id ? { task_id: message.task_id } : {},
+    ...message.meeting_id ? { meeting_id: message.meeting_id } : {},
     ...message.quote ? { quote: message.quote } : {},
     files: message.attachments.length > 0 ? message.attachments.map((file) => ({ file_id: file.id, name: file.name, kind: file.mime, link: file.url })) : void 0,
     answered: all.some((later) => later.id > message.id && mine(later))
   }));
 }
 export {
+  ARTIFACT_MAX_CHARS,
   ELON_LABEL,
   chatFromOwner,
   chatToOwner,
@@ -189,6 +204,7 @@ export {
   filesToSend,
   isOwner,
   notesFromOwner,
+  pageAsFile,
   resolveRecipient,
   withQuote
 };

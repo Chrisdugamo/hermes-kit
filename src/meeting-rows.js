@@ -6,6 +6,14 @@ function list(value, fallback) {
     return fallback;
   }
 }
+function record(value) {
+  try {
+    const parsed = JSON.parse(value ?? "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 function toMeeting(row) {
   const index = (value) => value === null || value === void 0 ? null : Number(value);
   const chosen = index(row.chosen);
@@ -24,6 +32,10 @@ function toMeeting(row) {
     continuing,
     // One chosen before several could be: it stands as the only pick.
     picks: picks.length || chosen === null ? picks : [{ option: chosen, task_id: null, continuing, at: row.updated_at }],
+    models: record(row.models),
+    files: list(row.files ?? "[]", []),
+    rounds: list(row.rounds ?? "[]", []),
+    plans: list(row.plans ?? "[]", []),
     created_at: row.created_at,
     updated_at: row.updated_at
   };
@@ -34,13 +46,14 @@ async function readMeeting(sql, id) {
 }
 async function listMeetingSummaries(sql, limit = 20) {
   const rows = await sql.all("SELECT * FROM meetings ORDER BY created_at DESC LIMIT ?", [limit]);
-  return rows.map(toMeeting).map(({ id, topic, agents, status, consulta_id, picks, created_at, updated_at }) => ({
+  return rows.map(toMeeting).map(({ id, topic, agents, status, consulta_id, picks, rounds, created_at, updated_at }) => ({
     id,
     topic,
     agents,
     status,
     consulta_id,
     picks,
+    consultas: [consulta_id, ...rounds.map((round) => round.consulta_id)].filter((one) => Boolean(one)),
     created_at,
     updated_at
   }));
@@ -52,8 +65,8 @@ async function meetingOfTask(sql, taskId) {
 }
 async function insertMeeting(sql, meeting) {
   await sql.run(
-    `INSERT INTO meetings (id, topic, agents, status, understanding, consulta_id, options, recommended, chosen, continuing, picks, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO meetings (id, topic, agents, status, understanding, consulta_id, options, recommended, chosen, continuing, picks, models, files, rounds, plans, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       meeting.id,
       meeting.topic,
@@ -66,14 +79,37 @@ async function insertMeeting(sql, meeting) {
       meeting.chosen,
       JSON.stringify(meeting.continuing),
       JSON.stringify(meeting.picks),
+      JSON.stringify(meeting.models),
+      JSON.stringify(meeting.files),
+      JSON.stringify(meeting.rounds),
+      JSON.stringify(meeting.plans),
       meeting.created_at,
       meeting.updated_at
     ]
   );
 }
+async function meetingOfConsulta(sql, consultaId) {
+  const row = await sql.one("SELECT * FROM meetings WHERE consulta_id = ? OR rounds LIKE ?", [consultaId, `%"${consultaId}"%`]);
+  return row ? toMeeting(row) : null;
+}
+async function addRound(sql, id, round, models) {
+  await sql.transaction(async (tx) => {
+    const row = await tx.one("SELECT * FROM meetings WHERE id = ?", [id]);
+    if (!row) return;
+    await tx.run("UPDATE meetings SET rounds = ?, models = ?, updated_at = ? WHERE id = ?", [
+      JSON.stringify([...toMeeting(row).rounds, round]),
+      JSON.stringify(models),
+      round.at,
+      id
+    ]);
+  });
+}
+async function savePlans(sql, id, plans, at) {
+  await sql.run("UPDATE meetings SET plans = ?, updated_at = ? WHERE id = ?", [JSON.stringify(plans.sort((a, b) => a.option - b.option)), at, id]);
+}
 async function updateMeeting(sql, meeting) {
   await sql.run(
-    `UPDATE meetings SET status = ?, understanding = ?, consulta_id = ?, options = ?, recommended = ?, chosen = ?, continuing = ?, picks = ?, updated_at = ?
+    `UPDATE meetings SET status = ?, understanding = ?, consulta_id = ?, options = ?, recommended = ?, chosen = ?, continuing = ?, picks = ?, plans = ?, updated_at = ?
      WHERE id = ?`,
     [
       meeting.status,
@@ -84,15 +120,19 @@ async function updateMeeting(sql, meeting) {
       meeting.chosen,
       JSON.stringify(meeting.continuing),
       JSON.stringify(meeting.picks),
+      JSON.stringify(meeting.plans),
       meeting.updated_at,
       meeting.id
     ]
   );
 }
 export {
+  addRound,
   insertMeeting,
   listMeetingSummaries,
+  meetingOfConsulta,
   meetingOfTask,
   readMeeting,
+  savePlans,
   updateMeeting
 };

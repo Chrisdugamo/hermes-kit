@@ -5,30 +5,10 @@ import { isManagerName, MANAGER_KEY, managerKeyed } from "./manager.js";
 import { listMeetingSummaries } from "./meeting-rows.js";
 import { MEETING_OPTIONS_MAX, MEETING_OPTIONS_MIN, meetingDetail, postMeetingOptions, startMeetingResearch } from "./meetings.js";
 import { closeConsulta, CONSULTA_MAX_AGENTS, consultaAnswers, openConsulta, setAgentRole, teamDirectory } from "./team.js";
-import { notifyAgent } from "./agent-notify.js";
-import { needsWaking, watching } from "./despertar.js";
+import { notifyCards } from "./agent-notify.js";
+import { watching } from "./despertar.js";
 import { ownerName, untouchable } from "./perfil.js";
 const WAIT_MAX_SECONDS = 20;
-async function notifyCards(store, tasks, from, consultaId) {
-  const notified = {};
-  for (const task of tasks) {
-    const sent = await notifyAgent(store, {
-      type: "task",
-      from,
-      to: task.assignee,
-      id: task.id,
-      title: task.title,
-      text: task.objective,
-      parent: null,
-      task_id: task.id,
-      consulta_id: consultaId,
-      read_only: true,
-      created_at: task.created_at
-    });
-    notified[task.assignee] = sent ? sent.ok : await needsWaking(store.sql, task.assignee) ? null : false;
-  }
-  return notified;
-}
 function registerTeamTools(server, store, options) {
   const { guard, mode } = options;
   const actorField = { actor: z.string().trim().min(1).max(120).optional().describe('On the shared door: "claude". Only the manager runs this.') };
@@ -157,7 +137,7 @@ function registerTeamTools(server, store, options) {
     "get_meeting",
     {
       title: "Read a meeting Owner called",
-      description: "Manager only. A meeting (Reuni\xF3n) Owner called from the panel: the topic, who sits at the table, where it stands (convocada, investigando, opciones, elegida), what the team understood, the answer of each agent once the research is open, and the options. Without meeting_id: the meetings that still need you (convocada or investigando).",
+      description: "Manager only. A meeting (Reuni\xF3n) Owner called from the panel: the topic, who sits at the table, where it stands (convocada, investigando, opciones, elegida), what the team understood, the answer of each agent once the research is open, the options, the files Owner attached (open them with get_file), and rounds: what Owner went on asking in it, with the answers. Without meeting_id: the meetings that still need you (convocada or investigando).",
       inputSchema: { meeting_id: z.string().trim().min(1).max(80).optional(), ...actorField },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     },
@@ -170,10 +150,11 @@ function registerTeamTools(server, store, options) {
       const detail = await meetingDetail(store, args.meeting_id);
       const status = detail.meeting.status;
       const waiting = detail.answers.filter((row) => !row.answered).map((row) => row.agent);
+      const asked = pendingRound(detail);
       return {
         summary: `Meeting ${detail.meeting.id}: ${status}.`,
         ...detail,
-        next: status === "convocada" ? "Write what the team understood Owner is asking for and the question for the table, and open the research with meeting_research." : status === "investigando" ? waiting.length ? `Waiting for ${waiting.join(", ")}. Research it yourself meanwhile; call get_meeting again (or team_answers with wait_seconds) and post the options with meeting_options.` : "Everyone answered: post about three options with meeting_options." : status === "opciones" ? "Owner is choosing in the panel. Nothing to do until he picks." : "Owner already chose: each option he picked is a session of its own, and it reaches whoever leads it. He may add another option later."
+        next: asked ? asked : status === "convocada" ? "Write what the team understood Owner is asking for and the question for the table, and open the research with meeting_research." : status === "investigando" ? waiting.length ? `Waiting for ${waiting.join(", ")}. Research it yourself meanwhile; call get_meeting again (or team_answers with wait_seconds) and post the options with meeting_options.` : "Everyone answered: post about three options with meeting_options." : status === "opciones" ? "Owner is choosing in the panel. Nothing to do until he picks." : "Owner already chose: each option he picked is a session of its own, and it reaches whoever leads it. He may add another option later."
       };
     })
   );
@@ -194,7 +175,7 @@ function registerTeamTools(server, store, options) {
       const from = await managerOnly(args.actor);
       await store.noteActivity(from);
       const started = await startMeetingResearch(store, args.meeting_id, { understanding: args.understanding, question: args.question, from });
-      const notified = await notifyCards(store, started.tasks, from, started.consulta_id);
+      const notified = await notifyCards(store, started.tasks, from, started.consulta_id, { models: started.models, attachments: started.attachments });
       return {
         summary: `Research of ${started.meeting.id} open with ${started.cards.length} agent(s).`,
         meeting_id: started.meeting.id,
@@ -236,7 +217,15 @@ function registerTeamTools(server, store, options) {
     })
   );
 }
-const MEETING_MANAGER_INSTRUCTIONS = 'Owner calls meetings (Reuni\xF3n) from the panel: a chat message "Reuni\xF3n: \u2026" with a meeting_id reaches you. You run it: get_meeting; meeting_research with what the team understood he is asking for and the question for the table; research it yourself meanwhile; team_answers with wait_seconds, repeated up to about 8 minutes; then meeting_options with about three options and the one you recommend. Tell Owner in the chat, in one or two lines, that the options are ready: he chooses in the panel. He may choose several. Each option he picks becomes a session of its own (a card with its messages): it reaches you, or the one agent who goes on with it, as a message inside that session; work each one in its own session.';
+function pendingRound(detail) {
+  const last = detail.rounds.at(-1);
+  if (!last || !last.to.some(isManagerName) || detail.messages.some((message) => message.id > last.id)) return null;
+  const waiting = last.answers.filter((row) => !row.answered).map((row) => row.agent);
+  const reply = "Answer Owner in the meeting with reply_to_owner (it lands there by itself), short: what he asked, who said what when it matters, and what you think. If the options change, post them again with meeting_options.";
+  if (!last.consulta_id) return `Owner asked you something in this meeting (the last of rounds). ${reply}`;
+  return `Owner asked the table something else (the last of rounds) and Hermes already gave each AI its card: do not ask them again. ${waiting.length ? `Waiting for ${waiting.join(", ")}: collect with team_answers (consulta_id ${last.consulta_id}).` : "Everyone answered."} ${reply} Then close it with finish_consulta (consulta_id ${last.consulta_id}).`;
+}
+const MEETING_MANAGER_INSTRUCTIONS = 'Owner calls meetings (Reuni\xF3n) from the panel: a chat message "Reuni\xF3n: \u2026" with a meeting_id reaches you. You run it: get_meeting; meeting_research with what the team understood he is asking for and the question for the table; research it yourself meanwhile; team_answers with wait_seconds, repeated up to about 8 minutes; then meeting_options with about three options and the one you recommend. Write each option so it can be compared at a glance: what changes, then a line that starts with "A favor:" and one that starts with "En contra:". Tell Owner in the chat, in one or two lines, that the options are ready: he compares them in the panel, opens one as a plan, may change its text, approves that version and only then it is carried out (a plan he changed is his proposal: do what its text says). If he says none convinces him, bring different options with meeting_options, not variations. He may carry out several. Each plan he approves becomes a session of its own (a card with its messages): it reaches you, or the one agent who goes on with it, as a message inside that session; work each one in its own session. Owner may go on asking inside a meeting at any moment: that message comes with a meeting_id. Read get_meeting with it, and answer with reply_to_owner: it lands in the meeting. The files he attached are there too: open them with get_file. Whenever you ask him to choose, pass choices in reply_to_owner so he answers with a tap. When a meeting produces something to see (what was decided, a comparison, a prototype), close it with an artifact: a page in page_html of reply_to_owner, which he opens under \xABArchivos\xBB of the meeting.';
 const CONSULTA_INSTRUCTIONS = [
   'A card whose title starts with "Consulta:" (its notice carries read_only true and a consulta_id) is a team query: search your own memory, notes and files for what you know about the topic, and search_everything on Hermes too, then answer on the card with everything useful, or say you know nothing and whose topic it is. It is read-only: do not change anything, contact anyone or start work because of it.',
   'A card whose title starts with "Reuni\xF3n:" comes from a meeting Owner called: research the topic and answer on the card with your best proposal (what you would do, how and why). It is read-only too: do not start the work; Claude gathers the proposals and Owner picks one.',

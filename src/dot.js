@@ -337,7 +337,7 @@ ${shown(review.reviewer)} la est\xE1 comparando con lo que pediste: esper\xE1 su
     async (args) => guard(async () => {
       await store.noteActivity(dot.name);
       const bytes = await downloadFile(args.file.download_url);
-      const kind = mustBeKnownFile(bytes);
+      const kind = mustBeKnownFile(bytes, args.file.file_name ?? "");
       const saved = await store.addPendingFile({ name: tidyFileName(args.file.file_name, kind), mime: kind.mime, bytes });
       return {
         summary: `Stored ${saved.name}. Put file_id in update_request.file_ids.`,

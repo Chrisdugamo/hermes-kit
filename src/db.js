@@ -372,6 +372,12 @@ function ensureSqliteV4(db) {
   if (!chatCols.some((col) => col.name === "quote")) {
     db.exec("ALTER TABLE chat_messages ADD COLUMN quote TEXT");
   }
+  if (!chatCols.some((col) => col.name === "meeting_id")) {
+    db.exec("ALTER TABLE chat_messages ADD COLUMN meeting_id TEXT");
+  }
+  if (!chatCols.some((col) => col.name === "choices")) {
+    db.exec("ALTER TABLE chat_messages ADD COLUMN choices TEXT");
+  }
   const botCols = db.prepare("PRAGMA table_info(bots)").all();
   if (!botCols.some((col) => col.name === "about")) {
     db.exec("ALTER TABLE bots ADD COLUMN about TEXT");
@@ -389,6 +395,9 @@ function ensureSqliteV4(db) {
   const meetingCols = db.prepare("PRAGMA table_info(meetings)").all();
   if (!meetingCols.some((col) => col.name === "picks")) {
     db.exec("ALTER TABLE meetings ADD COLUMN picks TEXT NOT NULL DEFAULT '[]'");
+  }
+  for (const [name, empty] of [["models", "{}"], ["files", "[]"], ["rounds", "[]"], ["plans", "[]"]]) {
+    if (!meetingCols.some((col) => col.name === name)) db.exec(`ALTER TABLE meetings ADD COLUMN ${name} TEXT NOT NULL DEFAULT '${empty}'`);
   }
   db.pragma("user_version = 4");
 }
@@ -705,6 +714,12 @@ async function migratePostgres(sql) {
   await sql.run("ALTER TABLE bots ADD COLUMN IF NOT EXISTS about text");
   await sql.run("ALTER TABLE bots ADD COLUMN IF NOT EXISTS routines text");
   await sql.run("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS picks text not null default '[]'");
+  await sql.run("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS models text not null default '{}'");
+  await sql.run("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS files text not null default '[]'");
+  await sql.run("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS rounds text not null default '[]'");
+  await sql.run("ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS meeting_id text");
+  await sql.run("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS plans text not null default '[]'");
+  await sql.run("ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS choices text");
 }
 async function openPostgres(connectionString) {
   const { Pool, neonConfig } = await import("@neondatabase/serverless");

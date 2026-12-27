@@ -111,6 +111,7 @@ async function findMember(store, dot, raw, options) {
 }
 const CONSULTA_RULES = "Es una consulta del equipo, de solo lectura: busc\xE1 en tu memoria, tus notas y tus archivos lo que sepas de este tema y contest\xE1 con todo lo \xFAtil (con fechas, cifras y de d\xF3nde lo sab\xE9s). Si no sab\xE9s nada, decilo, y si el tema no es tuyo, dec\xED a qui\xE9n le toca. No cambies nada, no le escribas a nadie fuera de Hermes y no empieces ning\xFAn trabajo: solo cont\xE1 lo que sab\xE9s.";
 const MEETING_RULES = "Es una reuni\xF3n que convoc\xF3 Owner: investig\xE1 el tema por tu lado y contest\xE1 en la tarjeta con tu mejor propuesta (qu\xE9 har\xEDas, c\xF3mo y por qu\xE9, con lo que encontraste y de d\xF3nde). Si ves m\xE1s de un camino, cont\xE1 los dos. Todav\xEDa no empieces el trabajo ni cambies nada: Claude junta las propuestas de todos y Owner elige con cu\xE1l seguir.";
+const MEETING_MORE_RULES = "Owner sigue preguntando en una reuni\xF3n en la que particip\xE1s: contestale en la tarjeta justo lo que pide ahora, corto y claro, teniendo en cuenta lo que ya se habl\xF3 (est\xE1 en el contexto). Si pide un texto, una lista o una imagen, entregalo en la tarjeta. No cambies nada afuera de Hermes ni le escribas a nadie m\xE1s.";
 async function openConsulta(store, dot, input) {
   const question = input.question.trim();
   if (!question) throw new BoardError("invalid_input", "Falta la pregunta.");
@@ -123,7 +124,8 @@ async function openConsulta(store, dot, input) {
     if (!members.some((row) => row.agent === member.agent)) members.push(member);
   }
   const consultaId = `consulta_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-  const meeting = input.kind === "meeting";
+  const meeting = input.kind === "meeting" || input.kind === "meeting-more";
+  const more = input.kind === "meeting-more";
   const title = `${meeting ? "Reuni\xF3n" : "Consulta"}: ${(input.title?.trim() || question).replace(/\s+/gu, " ")}`.slice(0, 120);
   const tasks = [];
   for (const member of members) {
@@ -131,9 +133,9 @@ async function openConsulta(store, dot, input) {
       title,
       objective: `${question}
 
-${meeting ? personal(MEETING_RULES) : CONSULTA_RULES}`,
+${meeting ? personal(more ? MEETING_MORE_RULES : MEETING_RULES) : CONSULTA_RULES}`,
       context: input.context?.trim() || void 0,
-      done_criteria: meeting ? "Tu propuesta, con lo que investigaste y de d\xF3nde." : "Lo que sab\xE9s del tema, o que no sab\xE9s nada y a qui\xE9n le toca.",
+      done_criteria: more ? "Lo que pidi\xF3, contestado en la tarjeta." : meeting ? "Tu propuesta, con lo que investigaste y de d\xF3nde." : "Lo que sab\xE9s del tema, o que no sab\xE9s nada y a qui\xE9n le toca.",
       assignee: member.agent,
       requested_by: input.from,
       consulta_id: consultaId
@@ -196,6 +198,7 @@ async function closeConsulta(store, consultaId, actor, summary) {
 export {
   CONSULTA_MAX_AGENTS,
   CONSULTA_RULES,
+  MEETING_MORE_RULES,
   MEETING_RULES,
   closeConsulta,
   consultaAnswers,

@@ -6,12 +6,13 @@ import { registerWakeFailed, wakesForChat, watching } from "./despertar.js";
 import { isDot, loadDot } from "./dot.js";
 import { BoardError } from "./errors.js";
 import { isManagerName, MANAGER_LABEL, managerKeyed } from "./manager.js";
+import { readMeeting } from "./meeting-rows.js";
 import { MEMORY_INSTRUCTIONS } from "./memory.js";
 import { registerMemoryTools } from "./memory-tools.js";
 import { markWorkdirMade, readSettings } from "./sessions.js";
 import { CONSULTA_INSTRUCTIONS, MEETING_MANAGER_INSTRUCTIONS, registerTeamTools } from "./team-tools.js";
 import { registerReviewTool, reviewAfterDelivery } from "./review.js";
-import { ACTOR_STATUSES, PRIORITIES, STATUSES, UPDATE_STATUSES } from "./types.js";
+import { ACTOR_STATUSES, CHAT_CHOICE_LABEL_MAX, CHAT_CHOICES_MAX, PRIORITIES, STATUSES, UPDATE_STATUSES } from "./types.js";
 import { notifyAgent } from "./agent-notify.js";
 import { macWork, noteMac } from "./agents.js";
 import { askHead, HEAD_INSTRUCTIONS, registerOwnerProfile, reviewAsked, reviewDue } from "./retrato.js";
@@ -369,11 +370,14 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
       const wakes = await wakesForChat(store, rows);
       for (const message of rows) {
         const settings = message.task_id ? await readSettings(store, message.task_id) : null;
+        const meetingId = message.meeting_id ?? /^Reunión: [\s\S]*meeting_id (meet_[a-f0-9]{16})\.$/u.exec(message.text)?.[1];
+        const meeting = meetingId ? await readMeeting(store.sql, meetingId) : null;
         messages.push({
           ...message,
           to: message.agent ?? "Elon Bot",
           // waking: somebody opened that AI for this message, so his Mac waits. answered: it already did.
           ...wakes.get(message.id) ?? {},
+          ...meeting?.models[MANAGER_LABEL] ? { model: meeting.models[MANAGER_LABEL] } : {},
           ...settings ? { session: { task_id: settings.task_id, lead: settings.lead, agents: settings.agents, model: settings.model, workdir: settings.workdir, place: settings.place } } : {}
         });
       }
@@ -393,6 +397,8 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
       inputSchema: {
         text: z.string().trim().min(1).max(4e3),
         task_id: z.string().trim().max(80).nullable().optional(),
+        meeting_id: z.string().trim().max(80).nullable().optional().describe("The meeting it answers in, when the message from Owner carried one."),
+        choices: z.array(z.object({ label: z.string().trim().min(1).max(CHAT_CHOICE_LABEL_MAX), recommended: z.boolean().optional() })).min(2).max(CHAT_CHOICES_MAX).optional().describe("When you ask him to choose: the answers, as buttons under your message (2 to 6, a few words each; mark the one you would pick with recommended). What he taps comes back as his message. He can always write something else. One question per message."),
         author: z.enum(["elon", "claude"]).optional(),
         agent: z.string().trim().min(1).max(120).optional(),
         attachments: z.array(
@@ -410,6 +416,8 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
         from: args.agent ?? (args.author === "claude" ? "claude" : "elon"),
         text: args.text,
         ...args.task_id === void 0 ? {} : { taskId: args.task_id || null },
+        ...args.meeting_id === void 0 ? {} : { meetingId: args.meeting_id || null },
+        choices: args.choices,
         attachments: (args.attachments ?? []).map((file) => ({
           name: file.name,
           mime: file.mime || "application/octet-stream",

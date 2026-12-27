@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { currentBots, normalizeBotName } from "./bots.js";
-import { chatToOwner, filesFromUrls, filesToSend, notesFromOwner, resolveRecipient } from "./chat-route.js";
+import { ARTIFACT_MAX_CHARS, chatToOwner, filesFromUrls, filesToSend, notesFromOwner, pageAsFile, resolveRecipient } from "./chat-route.js";
 import { clip, fileResult, isDot, isElonName, loadDot, offLimits, shortName } from "./dot.js";
 import { throughDoor } from "./files.js";
 import { BoardError } from "./errors.js";
@@ -13,7 +13,7 @@ import { registerMemoryTools } from "./memory-tools.js";
 import { CONSULTA_INSTRUCTIONS, MEETING_MANAGER_INSTRUCTIONS, registerTeamTools } from "./team-tools.js";
 import { deliveriesToReview, registerReviewTool, reviewAfterDelivery } from "./review.js";
 import { agentKey, reviewOf, workedOnIt } from "./expediente.js";
-import { PRIORITIES } from "./types.js";
+import { CHAT_CHOICE_LABEL_MAX, CHAT_CHOICES_MAX, PRIORITIES } from "./types.js";
 import { notifyAgent } from "./agent-notify.js";
 import { listOf, ownerName, untouchable } from "./perfil.js";
 import { HEAD_INSTRUCTIONS, registerOwnerProfile, reviewDue } from "./retrato.js";
@@ -381,19 +381,24 @@ function createDuetServer(store, door, who = DUET_DOOR) {
     "reply_to_owner",
     {
       title: "Answer Owner in the panel chat",
-      description: `Post a message in the chat of Owner's Hermes panel, under the name ${who.label}. His phone gets a notice. To send him an image, a PDF or a short video, put its public https address in file_urls (10 MB each at most): it shows up in the chat. Use it to answer what he wrote to you there (check_inbox, messages_from_owner), or to tell him a result when he is not in this conversation. Spanish, short and clear.`,
+      description: `Post a message in the chat of Owner's Hermes panel, under the name ${who.label}. His phone gets a notice. To send him an image, a PDF or a short video, put its public https address in file_urls (10 MB each at most): it shows up in the chat. When you ask him to choose, pass choices: he answers with a tap. To show him something you built, pass page_html: he opens it inside Hermes. Use it to answer what he wrote to you there (check_inbox, messages_from_owner), or to tell him a result when he is not in this conversation. Spanish, short and clear.`,
       inputSchema: {
         text: z.string().trim().min(1).max(4e3),
-        file_urls: z.array(z.string().trim().min(1).max(600)).max(6).optional()
+        file_urls: z.array(z.string().trim().min(1).max(600)).max(6).optional(),
+        meeting_id: z.string().trim().max(80).nullable().optional().describe("The meeting it answers in. Left out, it goes where Owner last wrote to you; null keeps it in the general chat."),
+        choices: z.array(z.object({ label: z.string().trim().min(1).max(CHAT_CHOICE_LABEL_MAX), recommended: z.boolean().optional() })).min(2).max(CHAT_CHOICES_MAX).optional().describe("When you ask him to choose: the answers, as buttons under your message (2 to 6, a few words each; mark the one you would pick with recommended). What he taps comes back as his message. He can always write something else. One question per message."),
+        page_html: z.string().min(1).max(ARTIFACT_MAX_CHARS).optional().describe("A whole HTML page you wrote for him to open and try inside Hermes (an artifact: what was decided, a prototype, a comparison). Start with <!doctype html>, put styles and scripts inside it, load nothing from outside, and make it for a phone. It goes as a file with the message."),
+        page_name: z.string().trim().min(1).max(80).optional().describe('A short name for that page, for example "Resumen de la reuni\xF3n".')
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }
     },
     async (args) => guard(async () => {
       await store.noteActivity(ME);
       const attachments = await filesFromUrls(args.file_urls);
-      const message = await chatToOwner(store, { from: ME, text: args.text, attachments });
+      if (args.page_html) attachments.push(pageAsFile(args.page_html, args.page_name));
+      const message = await chatToOwner(store, { from: ME, text: args.text, attachments, choices: args.choices, ...args.meeting_id === void 0 ? {} : { meetingId: args.meeting_id || null } });
       return {
-        summary: `Posted in the panel chat${attachments.length > 0 ? ` with ${attachments.length} file(s)` : ""}. ${ownerName()} got a notice.`,
+        summary: `Posted in ${message.meeting_id ? "the meeting" : "the panel chat"}${attachments.length > 0 ? ` with ${attachments.length} file(s)` : ""}. ${ownerName()} got a notice.`,
         message_id: message.id,
         files: message.attachments.map((file) => ({ file_id: file.id, name: file.name, link: file.url }))
       };
