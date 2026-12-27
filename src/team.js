@@ -148,6 +148,10 @@ ${meeting ? personal(more ? MEETING_MORE_RULES : MEETING_RULES) : CONSULTA_RULES
     tasks
   };
 }
+function onlyRepeats(bubble, full) {
+  const flat = (text) => text.replace(/\s+/gu, " ").trim();
+  return flat(full).startsWith(flat(bubble).replace(/^Bloqueado en «.*?»: /u, "").replace(/…$/u, "").trim());
+}
 async function consultaAnswers(store, consultaId) {
   const ids = await store.sql.all("SELECT id FROM tasks WHERE consulta_id = ? ORDER BY created_at ASC, id ASC", [consultaId]);
   if (ids.length === 0) throw new BoardError("not_found", `No existe la consulta ${consultaId}.`);
@@ -160,7 +164,7 @@ async function consultaAnswers(store, consultaId) {
     const talk = (await store.talksFor(asker || "claude", task.created_at, 50)).find(
       (row) => row.task_id === task.id && !isManagerName(row.from) && !normalizeBotName(row.note).startsWith("recibido, trabajando")
     );
-    const latest = update && talk ? Date.parse(talk.created_at) > Date.parse(update.created_at) ? talk : update : update ?? talk ?? null;
+    const latest = update && talk ? Date.parse(talk.created_at) > Date.parse(update.created_at) && !onlyRepeats(talk.note, update.message) ? talk : update : update ?? talk ?? null;
     const answered = ["needs_review", "blocked", "done"].includes(task.status) || Boolean(talk);
     out.push({
       request_id: task.id,
@@ -204,6 +208,7 @@ export {
   consultaAnswers,
   consultasOnly,
   findMember,
+  onlyRepeats,
   openConsulta,
   setAgentRole,
   storedArchetypes,

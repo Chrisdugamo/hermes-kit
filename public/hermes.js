@@ -2023,7 +2023,7 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     }
     return items;
   }
-  const viewer = { items: [], at: -1, title: "Archivos", size: 16, phone: true, root: null, back: null, loaded: /* @__PURE__ */ new Map() };
+  const viewer = { items: [], at: -1, title: "Archivos", size: 16, zoom: 1, phone: true, root: null, back: null, loaded: /* @__PURE__ */ new Map() };
   function closeViewer() {
     if (!viewer.root) return;
     viewer.root.remove();
@@ -2043,6 +2043,7 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
   function openViewer(items, { title = "Archivos", at = -1 } = {}) {
     closeViewer();
     viewer.items = items;
+    viewer.zoom = 1;
     viewer.title = title;
     viewer.at = items.length === 1 ? 0 : at;
     viewer.back = document.activeElement;
@@ -2088,7 +2089,7 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     const item = viewer.items[viewer.at];
     const many = viewer.items.length > 1;
     const out = item?.url ? `<a class="hx-tool" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Abrir afuera \u2197</a>` : "";
-    const tools = !item ? "" : item.kind === "page" ? `<button type="button" class="hx-tool" data-act="phone" aria-pressed="${viewer.phone}">${viewer.phone ? "Tama\xF1o tel\xE9fono" : "Ancho completo"}</button><button type="button" class="hx-tool" data-act="reload">Reiniciar \u21BA</button>${out}` : item.kind === "link" ? `<button type="button" class="hx-tool" data-act="reload">Recargar \u21BA</button>${out}` : item.kind === "text" || item.kind === "note" ? `<button type="button" class="hx-tool" data-act="minus" aria-label="Letra m\xE1s chica">A\u2212</button><button type="button" class="hx-tool" data-act="plus" aria-label="Letra m\xE1s grande">A+</button>${out}` : out;
+    const tools = !item ? "" : item.kind === "page" ? `<button type="button" class="hx-tool" data-act="phone" aria-pressed="${viewer.phone}">${viewer.phone ? "Tama\xF1o tel\xE9fono" : "Ancho completo"}</button><button type="button" class="hx-tool" data-act="reload">Reiniciar \u21BA</button>${out}` : item.kind === "link" ? `<button type="button" class="hx-tool" data-act="reload">Recargar \u21BA</button>${out}` : item.kind === "text" || item.kind === "note" ? `<button type="button" class="hx-tool" data-act="minus" aria-label="Letra m\xE1s chica">A\u2212</button><button type="button" class="hx-tool" data-act="plus" aria-label="Letra m\xE1s grande">A+</button>${out}` : item.kind === "pdf" ? `<button type="button" class="hx-tool" data-act="minus" aria-label="M\xE1s chico">\u2212</button><button type="button" class="hx-tool" data-act="plus" aria-label="M\xE1s grande">+</button>${out}` : out;
     root.innerHTML = `<div class="hx-panel">
       <header class="hx-head">
         ${item && many ? `<button type="button" class="round hx-back" aria-label="Volver a la lista">${ICON.back}</button>` : ""}
@@ -2110,12 +2111,61 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     root.querySelectorAll("[data-act]").forEach((button) => button.addEventListener("click", () => {
       const act = button.dataset.act;
       if (act === "phone") viewer.phone = !viewer.phone;
-      if (act === "minus") viewer.size = Math.max(13, viewer.size - 2);
-      if (act === "plus") viewer.size = Math.min(28, viewer.size + 2);
+      if (item.kind === "pdf") viewer.zoom = Math.min(3, Math.max(0.5, viewer.zoom * (act === "plus" ? 1.25 : 0.8)));
+      else if (act === "minus") viewer.size = Math.max(13, viewer.size - 2);
+      else if (act === "plus") viewer.size = Math.min(28, viewer.size + 2);
       paintViewer();
     }));
     (root.querySelector(".hx-back") || root.querySelector(".hx-close")).focus();
     if (item) fillViewer(root.querySelector(".hx-body"), item);
+  }
+  async function drawPdf(body, item, still, wait) {
+    wait("Abriendo\u2026");
+    try {
+      const [pdfjs, response] = await Promise.all([import("/vendor/pdf-4.10.38.min.mjs"), fetch(item.url, { credentials: "same-origin" })]);
+      if (!response.ok) throw new Error("file");
+      pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdf-worker-4.10.38.min.mjs";
+      const pdf = await pdfjs.getDocument({ data: await response.arrayBuffer(), isEvalSupported: false }).promise;
+      const first = (await pdf.getPage(1)).getViewport({ scale: 1 });
+      if (!still()) {
+        pdf.destroy();
+        return;
+      }
+      const width = Math.round(Math.max(200, body.clientWidth - 24) * viewer.zoom);
+      const sheets = Array.from({ length: pdf.numPages }, (_, index) => {
+        const sheet = document.createElement("div");
+        sheet.className = "hx-sheet";
+        sheet.dataset.page = String(index + 1);
+        sheet.style.width = `${width}px`;
+        sheet.style.height = `${width * first.height / first.width}px`;
+        return sheet;
+      });
+      body.replaceChildren(...sheets);
+      const watch = new IntersectionObserver((seen2) => seen2.forEach((row) => {
+        if (!row.isIntersecting) return;
+        watch.unobserve(row.target);
+        drawSheet(pdf, row.target, width).catch(() => {
+          row.target.textContent = "No se pudo dibujar esta p\xE1gina.";
+        });
+      }), { root: body, rootMargin: "600px 0px" });
+      sheets.forEach((sheet) => watch.observe(sheet));
+    } catch {
+      if (still()) wait("No se pudo abrir el PDF aqu\xED. Toc\xE1 \xABAbrir afuera\xBB.");
+    }
+  }
+  async function drawSheet(pdf, sheet, width) {
+    const page = await pdf.getPage(Number(sheet.dataset.page));
+    const plainSize = page.getViewport({ scale: 1 });
+    const scale = Math.min(width / plainSize.width * Math.min(2, window.devicePixelRatio || 1), Math.sqrt(12e6 / (plainSize.width * plainSize.height)));
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", `P\xE1gina ${sheet.dataset.page} de ${pdf.numPages}`);
+    sheet.style.height = `${width * plainSize.height / plainSize.width}px`;
+    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+    sheet.replaceChildren(canvas);
   }
   function fillViewer(body, item) {
     const still = () => viewer.root?.contains(body);
@@ -2124,7 +2174,7 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     };
     if (item.kind === "image") body.innerHTML = `<img src="${esc(item.url)}" alt="${esc(item.name)}" />`;
     else if (item.kind === "video") body.innerHTML = `<video src="${esc(item.url)}" controls playsinline aria-label="${esc(item.name)}"></video>`;
-    else if (item.kind === "pdf") body.innerHTML = `<iframe src="${esc(item.url)}" title="${esc(item.name)}"></iframe>`;
+    else if (item.kind === "pdf") drawPdf(body, item, still, wait);
     else if (item.kind === "text") body.innerHTML = `<div class="hx-text" style="font-size:${viewer.size}px">${summaryHTML(item.text)}</div>`;
     else if (item.kind === "link") {
       body.innerHTML = `<p class="hx-hint">Si queda en blanco, esa p\xE1gina no se deja mostrar dentro de Hermes: toc\xE1 \xABAbrir afuera\xBB.</p><iframe src="${esc(item.url)}" title="${esc(item.name)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer"></iframe>`;

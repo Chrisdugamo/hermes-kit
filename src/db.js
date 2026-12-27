@@ -332,6 +332,14 @@ CREATE TABLE IF NOT EXISTS wakes (
 );
 CREATE INDEX IF NOT EXISTS wakes_agent ON wakes (agent_key, sent_at);
 CREATE INDEX IF NOT EXISTS wakes_subject ON wakes (subject);
+CREATE TABLE IF NOT EXISTS threads (
+  agent_key TEXT NOT NULL,
+  place TEXT NOT NULL,
+  url TEXT,
+  created_at TEXT NOT NULL,
+  used_at TEXT NOT NULL,
+  PRIMARY KEY (agent_key, place)
+);
 CREATE TABLE IF NOT EXISTS meetings (
   id TEXT PRIMARY KEY,
   topic TEXT NOT NULL,
@@ -391,6 +399,10 @@ function ensureSqliteV4(db) {
   }
   if (!taskCols.some((col) => col.name === "consulta_id")) {
     db.exec("ALTER TABLE tasks ADD COLUMN consulta_id TEXT");
+  }
+  const wakeCols = db.prepare("PRAGMA table_info(wakes)").all();
+  if (!wakeCols.some((col) => col.name === "place")) {
+    db.exec("ALTER TABLE wakes ADD COLUMN place TEXT");
   }
   const meetingCols = db.prepare("PRAGMA table_info(meetings)").all();
   if (!meetingCols.some((col) => col.name === "picks")) {
@@ -675,6 +687,14 @@ CREATE TABLE IF NOT EXISTS wakes (
 );
 CREATE INDEX IF NOT EXISTS wakes_agent ON wakes (agent_key, sent_at);
 CREATE INDEX IF NOT EXISTS wakes_subject ON wakes (subject);
+CREATE TABLE IF NOT EXISTS threads (
+  agent_key text not null,
+  place text not null,
+  url text,
+  created_at text not null,
+  used_at text not null,
+  primary key (agent_key, place)
+);
 CREATE TABLE IF NOT EXISTS meetings (
   id text primary key,
   topic text not null,
@@ -718,6 +738,7 @@ async function migratePostgres(sql) {
   await sql.run("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS files text not null default '[]'");
   await sql.run("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS rounds text not null default '[]'");
   await sql.run("ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS meeting_id text");
+  await sql.run("ALTER TABLE wakes ADD COLUMN IF NOT EXISTS place text");
   await sql.run("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS plans text not null default '[]'");
   await sql.run("ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS choices text");
 }

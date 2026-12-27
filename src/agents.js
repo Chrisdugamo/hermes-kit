@@ -156,15 +156,17 @@ async function macWork(store) {
   const open = (await store.listTasks({ status: "open" })).filter((task) => keys.has(normalizeBotName(task.assignee)));
   const taken = await onTheirWay(store.sql, open);
   const models = /* @__PURE__ */ new Map();
+  const threads = /* @__PURE__ */ new Map();
   for (const task of open) {
     const meeting = task.consulta_id ? await meetingOfConsulta(store.sql, task.consulta_id) : null;
     const model = meeting?.models[task.assignee];
     if (model) models.set(task.id, model);
+    if (meeting) threads.set(task.id, meeting.id);
   }
   return {
     agents: agents.map((agent) => ({ ...agent, arquetipo: archetypes.get(normalizeBotName(agent.name)) ?? "" })),
     folders_to_create: folders,
-    tasks: open.filter((task) => !taken.has(task.id)).sort((a, b) => a.created_at.localeCompare(b.created_at)).map((task) => models.has(task.id) ? { ...task, model: models.get(task.id) } : task)
+    tasks: open.filter((task) => !taken.has(task.id)).sort((a, b) => a.created_at.localeCompare(b.created_at)).map((task) => ({ ...task, ...models.has(task.id) ? { model: models.get(task.id) } : {}, ...threads.has(task.id) ? { thread: threads.get(task.id) } : {} }))
   };
 }
 export {

@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { currentBots, normalizeBotName } from "./bots.js";
 import { ARTIFACT_MAX_CHARS, chatToOwner, filesFromUrls, filesToSend, notesFromOwner, pageAsFile, resolveRecipient } from "./chat-route.js";
+import { onlyRepeats } from "./team.js";
 import { clip, fileResult, isDot, isElonName, loadDot, offLimits, shortName } from "./dot.js";
 import { throughDoor } from "./files.js";
 import { BoardError } from "./errors.js";
@@ -119,7 +120,7 @@ async function answerOf(store, who, task) {
   );
   const fromUpdate = update ? { by: update.author, text: update.message, links: update.evidence.length > 0 ? update.evidence : void 0, at: update.created_at, via: "update" } : null;
   const fromTalk = talk ? { by: talk.from, text: talk.note, at: talk.created_at, via: "talk" } : null;
-  if (fromUpdate && fromTalk) return Date.parse(fromTalk.at) > Date.parse(fromUpdate.at) ? fromTalk : fromUpdate;
+  if (fromUpdate && fromTalk) return Date.parse(fromTalk.at) > Date.parse(fromUpdate.at) && !onlyRepeats(fromTalk.text, fromUpdate.text) ? fromTalk : fromUpdate;
   return fromUpdate ?? fromTalk;
 }
 function requestView(task) {

@@ -157,6 +157,15 @@ async function handleRequest(req, res, store, token, clients) {
     }
     return;
   }
+  const vendor = /^\/vendor\/([\w-]+(?:\.[\w-]+)*\.mjs)$/u.exec(url.pathname);
+  if (req.method === "GET" && vendor?.[1]) {
+    try {
+      sendFile(res, join("vendor", vendor[1]), "text/javascript; charset=utf-8");
+    } catch {
+      sendJson(res, 404, { error: "not_found" });
+    }
+    return;
+  }
   if (req.method === "GET" && url.pathname.startsWith("/icons/")) {
     const name = url.pathname.slice("/icons/".length);
     if (!/^[\w.-]+$/.test(name)) {

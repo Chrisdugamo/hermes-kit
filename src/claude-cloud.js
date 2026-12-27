@@ -99,8 +99,8 @@ async function wakeManager(wake, options = {}) {
 }
 function whyClaude(wake) {
   if (wake.kind === "chat") return `${ownerName()} te escribi\xF3${wake.request_id ? " en una sesi\xF3n" : ""}.`;
-  if (wake.kind === "request") return "Te pidieron algo.";
-  if (wake.kind === "answer") return "Contestaron un pedido tuyo: revisalo.";
+  if (wake.kind === "request") return `Te pidieron algo${wake.title ? `: \xAB${wake.title}\xBB` : ""}.`;
+  if (wake.kind === "answer") return `Contestaron un pedido tuyo${wake.title ? `, \xAB${wake.title}\xBB` : ""}${wake.request_id ? ` (request_id ${wake.request_id})` : ""}: revisalo.`;
   if (wake.kind === "consulta") return `Llegaron todas las respuestas de una consulta tuya: leelas con team_answers (consulta_id ${wake.consulta_id ?? ""}) y cerrala con finish_consulta.`;
   return "Te mandaron un mensaje.";
 }

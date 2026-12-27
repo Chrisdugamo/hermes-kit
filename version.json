@@ -1,7 +1,10 @@
 {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "date": "2026-12-27",
   "changes": [
+    "Un solo chat por reunión y por sesión: Claude, ChatGPT y Gemini siguen siempre en el mismo, en vez de abrir uno nuevo por cada aviso. Lo suelto va a un chat general por semana. Si ya tenías a tu Grok Bot despertando a las demás, volvé a mandarle el mensaje de «Conectar tus IAs».",
+    "Un PDF se ve completo en el teléfono: antes el iPhone podía mostrar solo la primera página.",
+    "Las respuestas largas de las IAs llegan enteras a la reunión.",
     "Las reuniones van en tres pasos: comparás las opciones lado a lado, abrís una como plan y la aprobás, y recién entonces se ejecuta.",
     "El plan tiene versión: si le cambiás una palabra pasa a ser tu propuesta, queda como versión nueva y hay que aprobarla otra vez. Sin tu aprobación no se abre ninguna sesión.",
     "«Ninguna me convence» le pide a la mesa otras opciones, y podés sumar una opción más con otras ya en marcha.",
