@@ -1,8 +1,8 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "date": "2026-12-26",
   "changes": [
-    "Primera versión del Kit: conectá Claude, ChatGPT, Grok y Gemini paso a paso.",
-    "Cada IA se presenta sola, con su nombre, su figura y su contexto."
+    "«Mi arquetipo»: Claude aprende cómo te gusta trabajar y lo mejora cada semana. Solo lo ven vos y Claude.",
+    "Ya podés elegir Opus 5.6 y Sonnet 5.6."
   ]
 }

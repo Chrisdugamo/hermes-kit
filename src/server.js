@@ -12,13 +12,16 @@ import { CONSULTA_INSTRUCTIONS, MEETING_MANAGER_INSTRUCTIONS, registerTeamTools 
 import { ACTOR_STATUSES, PRIORITIES, STATUSES, UPDATE_STATUSES } from "./types.js";
 import { notifyAgent } from "./agent-notify.js";
 import { macWork } from "./agents.js";
+import { askHead, HEAD_INSTRUCTIONS, registerOwnerProfile, reviewDue } from "./retrato.js";
 import { listOf, ownerName, perfil, untouchable } from "./perfil.js";
 const VERSION = "1.0.0";
-function createMcpServer(store) {
+function createMcpServer(store, options = {}) {
   const server = new McpServer(
     { name: "Hermes", version: VERSION },
-    { instructions: instructions(store.staleMinutes, store.sleepMinutes) }
+    { instructions: `${instructions(store.staleMinutes, store.sleepMinutes)}${options.head ? `
+${HEAD_INSTRUCTIONS}` : ""}` }
   );
+  if (options.head) registerOwnerProfile(server, store, guard);
   server.registerTool(
     "create_task",
     {
@@ -410,7 +413,25 @@ function createMcpServer(store) {
     },
     async () => guard(async () => {
       const work = await macWork(store);
-      return { summary: `${work.agents.length} agent(s) on the Mac, ${work.tasks.length} card(s) waiting.`, ...work };
+      return {
+        summary: `${work.agents.length} agent(s) on the Mac, ${work.tasks.length} card(s) waiting.`,
+        ...work,
+        // Only whether it is time: what the review says is for the head alone.
+        owner_review_due: await reviewDue(store)
+      };
+    })
+  );
+  server.registerTool(
+    "head_key",
+    {
+      title: "Ask for the head's own key",
+      description: "For the script on Owner's Mac that runs Claude, not for agents. It made a key of its own; Owner sees the request in his panel (\xABMi arquetipo\xBB) and approves it with a tap. Until then nothing opens. Returns aprobada, pendiente or rechazada.",
+      inputSchema: { key: z.string().min(40).max(90), label: z.string().trim().min(1).max(60) },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    },
+    async (args) => guard(async () => {
+      const status = await askHead(store, args.key, args.label);
+      return { summary: status, status };
     })
   );
   server.registerTool(

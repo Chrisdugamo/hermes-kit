@@ -2219,7 +2219,7 @@ faceButton?.addEventListener("click", async () => {
 });
 function placeStage() {
   const app = document.querySelector("#stage-app");
-  if (!app || ["chat", "session", "meeting", "new-session", "new-agent", "kit"].includes(document.body.dataset.view)) return;
+  if (!app || ["chat", "session", "meeting", "new-session", "new-agent", "kit", "me"].includes(document.body.dataset.view)) return;
   if (app.querySelector(".bubble")) placeBubble(app);
   else if (app.querySelector(".link")) drawLink(app);
 }

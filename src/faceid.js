@@ -210,6 +210,7 @@ async function listPasskeys(sql) {
 }
 export {
   CHALLENGE_COOKIE,
+  COSTA_RICA_OFFSET_MS,
   SESSION_COOKIE,
   addOptions,
   addVerify,

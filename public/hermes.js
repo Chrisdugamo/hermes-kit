@@ -18,7 +18,7 @@
     dragging: null
   };
   const SHOWN = 8;
-  const MODEL_LABEL = { opus: "Opus 5.5", sonnet: "Sonnet 5.5", haiku: "Haiku 5.5" };
+  const MODEL_LABEL = { "claude-opus-5-6": "Opus 5.6", "claude-sonnet-5-6": "Sonnet 5.6", opus: "Opus 5.5", sonnet: "Sonnet 5.5", haiku: "Haiku 5.5" };
   state.drafts = {};
   state.paintedMsgs = {};
   state.quotables = {};
@@ -74,6 +74,7 @@
     laptop: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
     cloud: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 9.5a4 4 0 0 1-.5 8.5z"/></svg>',
     tray: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h5l1 2h4l1-2h5"/></svg>',
+    me: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7.5L19 8v11a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 19V4.5a1 1 0 0 1 1-1z"/><circle cx="12.5" cy="11" r="1.9"/><path d="M9.3 16.8c.4-1.8 1.6-2.8 3.2-2.8s2.8 1 3.2 2.8"/></svg>',
     bell: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5a6 6 0 0 1 12 0c0 4.2 1.6 5.6 2 6.5H4c.4-.9 2-2.3 2-6.5z"/><path d="M10 19.5a2.2 2.2 0 0 0 4 0"/></svg>',
     close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -179,6 +180,8 @@
   naScreen.className = "screen newagent-screen";
   const kitScreen = document.createElement("section");
   kitScreen.className = "screen kit-screen";
+  const meScreen = document.createElement("section");
+  meScreen.className = "screen me-screen";
   const ficha = document.createElement("aside");
   ficha.className = "hermes-ficha";
   ficha.hidden = true;
@@ -187,7 +190,7 @@
   pop.hidden = true;
   pop.setAttribute("role", "menu");
   document.body.prepend(side, scrim);
-  document.body.append(session, meetScreen, nsScreen, naScreen, kitScreen, ficha, pop);
+  document.body.append(session, meetScreen, nsScreen, naScreen, kitScreen, meScreen, ficha, pop);
   document.body.classList.add("hermes");
   side.innerHTML = `
     <div class="hs-top">
@@ -203,7 +206,7 @@
     </div>
     <div class="hs-list"></div>
     <div class="hs-news" hidden></div>
-    <div class="hs-foot"><button type="button" class="hs-item" data-go="push">${ICON.bell}<span>Avisos y Face ID</span></button></div>`;
+    <div class="hs-foot"><button type="button" class="hs-item" data-go="me">${ICON.me}<span>Mi arquetipo</span></button><button type="button" class="hs-item" data-go="push">${ICON.bell}<span>Avisos y Face ID</span></button></div>`;
   const list = side.querySelector(".hs-list");
   const search = side.querySelector(".hs-search input");
   function sessionsBySection() {
@@ -300,7 +303,7 @@
   function paintCurrent() {
     const view = document.body.dataset.view;
     side.querySelectorAll(".hs-item[data-go]").forEach((item) => {
-      const on = item.dataset.go === "chat" && view === "chat" || item.dataset.go === "stage" && view === "stage" || item.dataset.go === "meeting" && view === "meeting" && meet.mode === "new" || item.dataset.go === "new-session" && view === "new-session" || item.dataset.go === "new-agent" && view === "new-agent" || item.dataset.go === "kit" && view === "kit";
+      const on = item.dataset.go === "chat" && view === "chat" || item.dataset.go === "stage" && view === "stage" || item.dataset.go === "meeting" && view === "meeting" && meet.mode === "new" || item.dataset.go === "new-session" && view === "new-session" || item.dataset.go === "new-agent" && view === "new-agent" || item.dataset.go === "kit" && view === "kit" || item.dataset.go === "me" && view === "me";
       item.classList.toggle("on", on);
       if (on) item.setAttribute("aria-current", "page");
       else item.removeAttribute("aria-current");
@@ -526,6 +529,10 @@
     paintSide();
   });
   side.querySelector(".hs-foot").addEventListener("click", (event) => {
+    if (event.target.closest('[data-go="me"]')) {
+      openMe();
+      return;
+    }
     if (!event.target.closest('[data-go="push"]')) return;
     toggleDrawer(false);
     bridge()?.openPush();
@@ -1590,6 +1597,111 @@ ${task.context}` : "";
       img.src = URL.createObjectURL(file);
     });
   }
+  const me = { view: null, note: "", edit: null, add: null, text: "", busy: false };
+  const ME_LOCK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>';
+  const meDay = (iso) => new Date(iso).toLocaleDateString("es", { day: "numeric", month: "long" });
+  async function openMe() {
+    leaveSession();
+    leaveMeeting();
+    Object.assign(me, { note: "", edit: null, add: null, text: "", busy: false });
+    document.body.dataset.view = "me";
+    toggleDrawer(false);
+    paintSide();
+    paintMe();
+    try {
+      me.view = await api("/api/retrato");
+    } catch (error) {
+      me.note = error.message;
+    }
+    paintMe();
+  }
+  async function meSend(path, body, method = "POST") {
+    if (me.busy) return;
+    me.busy = true;
+    me.note = "";
+    try {
+      me.view = await api(`/api/retrato${path}`, { method, body });
+      Object.assign(me, { edit: null, add: null, text: "" });
+    } catch (error) {
+      me.note = error.message;
+    }
+    me.busy = false;
+    paintMe();
+  }
+  function meReview(view) {
+    const last = view.reviews[0];
+    const words = view.asked ? `Le toca a ${esc(view.head)} la pr\xF3xima vez que despierte.` : last ? `La pr\xF3xima es el ${esc(meDay(view.next_at))}.` : view.fresh >= 3 ? `La primera la hace ${esc(view.head)} la pr\xF3xima vez que despierte.` : "La primera llega cuando le hayas pedido algunas cosas a tu equipo.";
+    return `<section class="me-review"><h2>${last ? `Revisi\xF3n del ${esc(meDay(last.at))}` : "Se revisa cada semana"}</h2>
+      ${last ? `<p>${esc(last.note)}</p>` : ""}
+      <div><small>${words}</small>${view.asked || !view.fresh ? "" : '<button type="button" class="me-link" data-me="review">Revisar ahora</button>'}</div></section>`;
+  }
+  function meEditor(what, placeholder) {
+    return `<div class="me-edit"><textarea id="me-text" rows="3" maxlength="240" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}">${esc(me.text)}</textarea>
+      <div><button type="button" class="me-save" data-me="${what}"${me.text.trim() ? "" : " disabled"}>Guardar</button><button type="button" class="me-link" data-me="cancel">Cancelar</button>${what === "save" ? '<button type="button" class="me-link me-no" data-me="remove">No es as\xED</button>' : ""}</div></div>`;
+  }
+  function meSection(section) {
+    const lines = section.lines.map((line) => me.edit === line.id ? `<li class="open">${meEditor("save", "C\xF3mo es en realidad")}${line.why ? `<p class="me-why">Lo aprendi\xF3 de: ${esc(line.why)}</p>` : ""}</li>` : `<li><button type="button" data-line="${line.id}"><span>${esc(line.text)}</span>${line.by === "dueno" ? "<small>Lo escribiste vos</small>" : ""}</button></li>`).join("");
+    return `<section class="me-part"><header><h2>${esc(section.label)}</h2><button type="button" class="round" data-add="${section.id}" aria-label="Agregar en ${esc(section.label)}">${ICON.plus}</button></header>
+      ${lines ? `<ul>${lines}</ul>` : me.add === section.id ? "" : `<p class="hm-muted">${esc(section.hint)}</p>`}
+      ${me.add === section.id ? meEditor("add", section.hint) : ""}</section>`;
+  }
+  function paintMe() {
+    const view = me.view;
+    let body = `<p class="hm-muted kit-center">${esc(me.note || "Cargando\u2026")}</p>`;
+    if (view) {
+      const waiting = view.keys.filter((key) => !key.approved_at && !key.denied_at);
+      const known = view.keys.filter((key) => key.approved_at || key.denied_at);
+      body = `<div class="me-doc">
+        ${me.note ? `<p class="hm-error" role="alert">${esc(me.note)}</p>` : ""}
+        ${waiting.map((key) => `<section class="kit-extra me-ask"><h3>\xAB${esc(key.label)}\xBB quiere leer esto</h3><p>Lo pidi\xF3 ${esc(ago(key.asked_at))}. Dejalo entrar solo si es la cabeza de tu equipo.</p><div><button type="button" class="na-main" data-key="${esc(key.id)}" data-yes="1">Dejar entrar</button><button type="button" class="na-ghost" data-key="${esc(key.id)}">No</button></div></section>`).join("")}
+        ${view.locked ? "" : `<section class="kit-extra me-lock"><span class="kit-bell-icon">${ME_LOCK}</span><div><h3>Cerralo con Face ID</h3><p>As\xED solo vos lo abr\xEDs, aunque alguien tenga la clave del panel.</p></div><button type="button" class="kit-copy" data-me="lock">Activar Face ID</button></section>`}
+        ${meReview(view)}
+        ${view.sections.map(meSection).join("")}
+        ${view.reviews.length > 1 ? `<details class="me-more"><summary>Revisiones anteriores</summary>${view.reviews.slice(1).map((row) => `<p><strong>${esc(meDay(row.at))}</strong> ${esc(row.note)}</p>`).join("")}</details>` : ""}
+        <details class="me-more"><summary>Qui\xE9n puede leerlo</summary><p>Vos, desde tu navegador, y ${esc(view.head)}. Ning\xFAn otro agente lo encuentra ni lo puede buscar.</p>
+          ${known.map((key) => `<p class="me-key"><span><strong>${esc(key.label)}</strong> ${key.denied_at ? "No lo dejaste entrar" : `Entra desde el ${esc(meDay(key.approved_at))}`}</span><button type="button" class="me-link" data-key="${esc(key.id)}"${key.denied_at ? ' data-yes="1"' : ""}>${key.denied_at ? "Dejar entrar" : "Quitar"}</button></p>`).join("")}</details></div>`;
+    }
+    repaint(meScreen, `<div class="hv"><header class="hv-head"><button type="button" class="round hv-back" aria-label="Volver">${ICON.close}</button>
+        <div class="hv-titles"><h1>Mi arquetipo</h1><p>${ME_LOCK}<span>Solo lo ven vos y ${esc(view?.head || "Claude")}</span></p></div></header>
+      <div class="hv-body">${body}</div></div>`, true);
+    bindMe();
+  }
+  function bindMe() {
+    const go = {
+      save: () => meSend("/linea", { id: me.edit, text: me.text }, "PUT"),
+      add: () => meSend("/linea", { section: me.add, text: me.text }),
+      remove: () => meSend("/quitar", { id: me.edit }),
+      review: () => meSend("/revisar", {}),
+      cancel: () => {
+        Object.assign(me, { edit: null, add: null, text: "" });
+        paintMe();
+      },
+      lock: () => bridge()?.openPush()
+    };
+    meScreen.querySelector(".hv-back").addEventListener("click", () => {
+      bridge()?.showStage();
+      paintSide();
+    });
+    meScreen.querySelectorAll("[data-me]").forEach((button) => button.addEventListener("click", () => go[button.dataset.me]()));
+    meScreen.querySelectorAll("[data-key]").forEach((button) => button.addEventListener("click", () => meSend("/cabeza", { id: button.dataset.key, yes: button.dataset.yes === "1" })));
+    meScreen.querySelectorAll("[data-line]").forEach((button) => button.addEventListener("click", () => {
+      const line = me.view.sections.flatMap((section) => section.lines).find((row) => row.id === Number(button.dataset.line));
+      Object.assign(me, { edit: line.id, add: null, text: line.text });
+      paintMe();
+    }));
+    meScreen.querySelectorAll("[data-add]").forEach((button) => button.addEventListener("click", () => {
+      Object.assign(me, { edit: null, add: button.dataset.add, text: "" });
+      paintMe();
+    }));
+    const field = meScreen.querySelector("#me-text");
+    if (!field) return;
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+    field.addEventListener("input", () => {
+      me.text = field.value;
+      meScreen.querySelector(".me-save").disabled = !field.value.trim();
+    });
+  }
   async function lookForNews() {
     try {
       const news = await api("/api/kit/version");
@@ -1943,6 +2055,7 @@ ${task.context}` : "";
     newSession,
     newAgent,
     openKit,
+    openMe,
     bindReplies,
     quoteHTML,
     onSnapshot(snapshot) {

@@ -13,6 +13,7 @@ import { CONSULTA_INSTRUCTIONS, MEETING_MANAGER_INSTRUCTIONS, registerTeamTools 
 import { PRIORITIES } from "./types.js";
 import { notifyAgent } from "./agent-notify.js";
 import { listOf, ownerName, untouchable } from "./perfil.js";
+import { HEAD_INSTRUCTIONS, registerOwnerProfile, reviewDue } from "./retrato.js";
 const SECRET_MIN = 32;
 const DAY_MS = 24 * 60 * 6e4;
 const WAIT_MAX_SECONDS = 20;
@@ -256,9 +257,11 @@ function createDuetServer(store, door, who = DUET_DOOR) {
       const waiting = made.filter((row) => row.status === "needs_review").length;
       const fromOwner = await notesFromOwner(store, await resolveRecipient(store, ME), now);
       const unanswered = fromOwner.filter((note) => !note.answered).length;
+      const review = who.manager && await reviewDue(store);
       return {
         summary: `${unanswered} message(s) from ${ownerName()} to answer, ${made.length} request(s) you made (${waiting} waiting for your review), ${forMe.length} request(s) for you, ${messages.length} message(s) in the last day.`,
         you_are: who.label,
+        ...review ? { weekly_review: `This week's review of what ${ownerName()} is like is due. When you are done with what is urgent: read_owner_week, then save_owner_review.` } : {},
         messages_from_owner: fromOwner,
         requests_you_made: made,
         requests_for_you: forMe.map(requestView),
@@ -438,6 +441,7 @@ ${args.links.join("\n")}` : ""}`, task.id);
       return { summary: `${task.id} is ${posted.task.status}.`, status: posted.task.status, told: requester || void 0 };
     })
   );
+  if (who.manager) registerOwnerProfile(server, store, guard);
   registerMemoryTools(server, store, { guard, me: ME });
   registerTeamTools(server, store, { guard, mode: who.manager ? "manager" : "reader" });
   return server;
@@ -462,7 +466,8 @@ function instructions(who) {
     ...who.manager ? [
       "Team queries: when Owner asks what the team knows about a topic, read team_directory, pick only the agents whose topic it is (the ChatGPT Dot too when it fits), ask them all at once with ask_team, and search_everything and read_memory yourself meanwhile. Collect with team_answers, write Owner one reply with reply_to_owner that says who said what, save what matters with save_memory, record with set_agent_role any agent that said the topic is not its own, and close with finish_consulta.",
       ...untouchable().length ? [`${listOf(untouchable(), "and")} (consultas_only in team_directory) can only be asked with ask_team, never given work.`] : [],
-      MEETING_MANAGER_INSTRUCTIONS
+      MEETING_MANAGER_INSTRUCTIONS,
+      HEAD_INSTRUCTIONS
     ] : [],
     CONSULTA_INSTRUCTIONS
   ].join("\n");

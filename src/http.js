@@ -32,6 +32,7 @@ import { agentOptions, createAgent, removeAgent } from "./agents.js";
 import { requestRoutineChange } from "./routines.js";
 import { kitDoor, kitDoorOpens, kitIdentity, kitRoute, kitSeen, kitUploads, kitView, nameOwner, openConnection, pasteTeam, platformLabel, readPicture, registerIntroduce, setPicture } from "./kit.js";
 import { newsFor } from "./news.js";
+import { addLine, answerHead, askReview, editLine, isHead, ownerDocument, removeLine } from "./retrato.js";
 import { loadOwner, ownerSet, perfil, personalize } from "./perfil.js";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC_DIR = join(ROOT, "public");
@@ -172,7 +173,7 @@ async function handleRequest(req, res, store, token, clients) {
     await serveDashboard(req, res, url, store, token);
     return;
   }
-  if (url.pathname === "/api/board" || url.pathname === "/events" || url.pathname === "/api/bots" || url.pathname === "/api/bots/sync" || url.pathname === "/api/chat" || url.pathname === "/api/chat/upload" || url.pathname.startsWith("/api/chat/files/") || url.pathname === "/api/push/vapid" || url.pathname === "/api/push/subscribe" || url.pathname === "/api/push/status" || url.pathname === "/api/push/test" || url.pathname.startsWith("/api/faceid/") || url.pathname === "/api/folders" || url.pathname.startsWith("/api/folders/") || url.pathname.startsWith("/api/tasks/") || url.pathname === "/api/agents" || url.pathname === "/api/agents/options" || url.pathname === "/api/agents/remove" || url.pathname === "/api/agents/routine" || url.pathname === "/api/agents/card" || url.pathname === "/api/agents/arquetipo" || url.pathname === "/api/kit" || url.pathname.startsWith("/api/kit/") || url.pathname === "/api/meetings" || url.pathname.startsWith("/api/meetings/") || url.pathname === "/api/sessions" || url.pathname.startsWith("/api/sessions/")) {
+  if (url.pathname === "/api/board" || url.pathname === "/events" || url.pathname === "/api/bots" || url.pathname === "/api/bots/sync" || url.pathname === "/api/chat" || url.pathname === "/api/chat/upload" || url.pathname.startsWith("/api/chat/files/") || url.pathname === "/api/push/vapid" || url.pathname === "/api/push/subscribe" || url.pathname === "/api/push/status" || url.pathname === "/api/push/test" || url.pathname.startsWith("/api/faceid/") || url.pathname === "/api/folders" || url.pathname.startsWith("/api/folders/") || url.pathname.startsWith("/api/tasks/") || url.pathname === "/api/agents" || url.pathname === "/api/agents/options" || url.pathname === "/api/agents/remove" || url.pathname === "/api/agents/routine" || url.pathname === "/api/agents/card" || url.pathname === "/api/agents/arquetipo" || url.pathname === "/api/kit" || url.pathname.startsWith("/api/kit/") || url.pathname === "/api/retrato" || url.pathname.startsWith("/api/retrato/") || url.pathname === "/api/meetings" || url.pathname.startsWith("/api/meetings/") || url.pathname === "/api/sessions" || url.pathname.startsWith("/api/sessions/")) {
     if (!requestAuthorized(req, url, token)) {
       unauthorized(res);
       return;
@@ -192,6 +193,10 @@ async function handleRequest(req, res, store, token, clients) {
         return;
       }
       sendJson(res, 200, { ...await store.boardSnapshot(), rev, panel: PANEL_VERSION });
+      return;
+    }
+    if (url.pathname === "/api/retrato" || url.pathname.startsWith("/api/retrato/")) {
+      await serveRetrato(req, res, url, store, token);
       return;
     }
     if (url.pathname === "/api/kit" || url.pathname.startsWith("/api/kit/")) {
@@ -361,7 +366,7 @@ async function handleRequest(req, res, store, token, clients) {
     sendJson(res, 401, { error: "unauthorized" }, { "www-authenticate": 'Bearer realm="bridge-mcp"' });
     return;
   }
-  await serveMcp(req, res, createMcpServer(store));
+  await serveMcp(req, res, createMcpServer(store, { head: await isHead(store, req.headers["x-hermes-cabeza"]) }));
 }
 async function serveKitDoor(req, res, store, token, hit) {
   if (!await kitDoorOpens(store, token, hit.platform, hit.secret)) {
@@ -390,9 +395,37 @@ async function serveKitDoor(req, res, store, token, hit) {
   const label = platformLabel(hit.platform);
   await serveMcp(req, res, mcp, { body, whoAmI: `Only for an agent of ${label} other than "${who.name}": its own exact name, as it was introduced with introduce_team. Leave it out when you are "${who.name}".` });
 }
+function ownerBrowser(req, token) {
+  if (req.headers.authorization) return false;
+  const cookie = readCookie(req.headers.cookie, TOKEN_COOKIE);
+  return cookie !== null && safeEqual(cookie, token);
+}
+async function serveRetrato(req, res, url, store, token) {
+  if (!ownerBrowser(req, token)) {
+    sendJson(res, 403, { error: "owner_only", message: "Esto lo ve solo el due\xF1o, desde su navegador." });
+    return;
+  }
+  const rest = url.pathname.slice("/api/retrato".length);
+  const view = async () => ({ ...await ownerDocument(store), locked: await faceIdOn(store.sql) });
+  if (req.method === "GET" && rest === "") {
+    sendJson(res, 200, await view());
+    return;
+  }
+  const body = req.method === "POST" || req.method === "PUT" ? await readBody(req, 8e3) ?? {} : {};
+  const change = req.method === "POST" && rest === "/linea" ? () => addLine(store, body) : req.method === "PUT" && rest === "/linea" ? () => editLine(store, body) : req.method === "POST" && rest === "/quitar" ? () => removeLine(store, body.id) : req.method === "POST" && rest === "/revisar" ? () => askReview(store) : req.method === "POST" && rest === "/cabeza" ? () => answerHead(store, body.id, body.yes === true) : null;
+  if (!change) {
+    sendJson(res, 404, { error: "not_found" });
+    return;
+  }
+  await servePanelRead(res, async () => (await change(), view()));
+}
 async function serveKit(req, res, url, store, token) {
   const rest = url.pathname.slice("/api/kit".length);
-  const view = () => kitView(store, token, publicOrigin(req));
+  const view = async () => {
+    const found = await kitView(store, token, publicOrigin(req));
+    if (!ownerBrowser(req, token)) for (const row of found.platforms) row.link = null;
+    return found;
+  };
   if (req.method === "GET" && rest === "") {
     sendJson(res, 200, await view());
     return;

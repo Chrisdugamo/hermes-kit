@@ -10,6 +10,8 @@ import { findHermesAgent, notifyAgent } from "./agent-notify.js";
 import { ownerName, perfil } from "./perfil.js";
 const SESSION_TEXT_MAX = 4e3;
 const MODELS = [
+  { id: "claude-opus-5-6", label: "Opus 5.6" },
+  { id: "claude-sonnet-5-6", label: "Sonnet 5.6" },
   { id: "opus", label: "Opus 5.5" },
   { id: "sonnet", label: "Sonnet 5.5" },
   { id: "haiku", label: "Haiku 5.5" }
