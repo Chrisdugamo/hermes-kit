@@ -5,11 +5,14 @@ import { chatToOwner, filesFromUrls, filesToSend, notesFromOwner, resolveRecipie
 import { clip, fileResult, isDot, isElonName, loadDot, offLimits, shortName } from "./dot.js";
 import { throughDoor } from "./files.js";
 import { BoardError } from "./errors.js";
-import { wakeManager, wakeOnMessage } from "./claude-cloud.js";
+import { wakeClaude, wakeOnMessage } from "./claude-cloud.js";
+import { watching } from "./despertar.js";
 import { DUET_NAME, isDuetName, isManagerName, MANAGER_KEY, MANAGER_LABEL } from "./manager.js";
 import { MEMORY_INSTRUCTIONS } from "./memory.js";
 import { registerMemoryTools } from "./memory-tools.js";
 import { CONSULTA_INSTRUCTIONS, MEETING_MANAGER_INSTRUCTIONS, registerTeamTools } from "./team-tools.js";
+import { deliveriesToReview, registerReviewTool, reviewAfterDelivery } from "./review.js";
+import { agentKey, reviewOf, workedOnIt } from "./expediente.js";
 import { PRIORITIES } from "./types.js";
 import { notifyAgent } from "./agent-notify.js";
 import { listOf, ownerName, untouchable } from "./perfil.js";
@@ -92,7 +95,7 @@ async function send(store, who, to, text, taskId) {
   const talk = await store.addTalk({ from: who.key, to, note: clip(text, 500), taskId });
   if (isManagerName(to)) {
     await wakeOnMessage(store, taskId, who.label, text);
-  } else if (!isDot(to) && !isDuetName(to)) {
+  } else {
     await notifyAgent(store, {
       type: "talk",
       from: who.key,
@@ -109,8 +112,10 @@ async function send(store, who, to, text, taskId) {
 async function answerOf(store, who, task) {
   const detail = await store.getTask(task.id);
   const update = [...detail.updates].reverse().find((row) => !isSelf(who, row.author));
+  const review = await reviewOf(store.sql, task.id);
+  const reviewer = review && !workedOnIt(task, detail.updates, review.by) ? agentKey(review.by) : null;
   const talk = (await store.talksFor(who.key, task.created_at, 50)).find(
-    (row) => row.task_id === task.id && !isSelf(who, row.from) && !isAck(row.note)
+    (row) => row.task_id === task.id && !isSelf(who, row.from) && !isAck(row.note) && agentKey(row.from) !== reviewer
   );
   const fromUpdate = update ? { by: update.author, text: update.message, links: update.evidence.length > 0 ? update.evidence : void 0, at: update.created_at, via: "update" } : null;
   const fromTalk = talk ? { by: talk.from, text: talk.note, at: talk.created_at, via: "talk" } : null;
@@ -156,7 +161,7 @@ function createDuetServer(store, door, who = DUET_DOOR) {
         agents: names,
         notes: [
           ...who.manager ? [] : [`"${MANAGER_LABEL}" is the manager, the brain of the team.`],
-          ...dot ? [`"${dot.name}" is the ChatGPT Dot: it makes images and photos, and it only answers when it next checks Hermes.`] : [],
+          ...dot ? [`"${dot.name}" is the ChatGPT Dot: it makes images and photos, and it takes minutes to answer.`] : [],
           '"Elon Bot" is the general executor on the Grok side (servers, code, research). "Marta - Ventas" in charge of sales.',
           ...untouchable().length ? [`${listOf(untouchable(), "and")} are not listed: ${ownerName()} handles those himself.`] : []
         ]
@@ -195,8 +200,8 @@ function createDuetServer(store, door, who = DUET_DOOR) {
         requested_by: ME
       });
       if (toManager) {
-        await wakeManager({ kind: "request", from: who.label, text: task.objective, request_id: task.id, title: task.title });
-      } else if (!toDot) {
+        await wakeClaude(store, { kind: "request", from: who.label, text: task.objective, request_id: task.id, title: task.title });
+      } else {
         await notifyAgent(store, {
           type: "task",
           from: ME,
@@ -215,7 +220,7 @@ function createDuetServer(store, door, who = DUET_DOOR) {
         summary: `Asked ${shown(to)}${sending.attachments.length > 0 ? ` with ${sending.attachments.length} file(s)` : ""}. Request ${task.id} is open.`,
         request_id: task.id,
         asked_to: shown(to),
-        note: toDot ? "The Dot is not instant: it answers when it next checks Hermes. Look later with check_inbox." : `The agent was notified. Call get_request with wait_seconds ${WAIT_MAX_SECONDS} to wait for the answer, or check_inbox later.`
+        note: toDot ? "The Dot was told, but it is not instant: opening its chat and making an image takes minutes. Look later with check_inbox." : `The agent was notified. Call get_request with wait_seconds ${WAIT_MAX_SECONDS} to wait for the answer, or check_inbox later.`
       };
     })
   );
@@ -223,7 +228,7 @@ function createDuetServer(store, door, who = DUET_DOOR) {
     "check_inbox",
     {
       title: "Check the board",
-      description: "Where everything stands: what Owner wrote to you in the panel chat (messages_from_owner; answer the ones with answered false using reply_to_owner), the requests you made (with the agent's answer once there is one; status needs_review means it is waiting for your review_answer), the requests other agents made to you, and the short messages sent to you in the last day. Nothing on Hermes notifies you, so call this at the start of a conversation and whenever Owner asks how something is going.",
+      description: "Where everything stands: what Owner wrote to you in the panel chat (messages_from_owner; answer the ones with answered false using reply_to_owner), the requests you made (with the agent's answer once there is one; status needs_review means it is waiting for your review_answer), the requests other agents made to you, and the short messages sent to you in the last day. Call this at the start of a conversation and whenever Owner asks how something is going.",
       inputSchema: {},
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     },
@@ -261,10 +266,11 @@ function createDuetServer(store, door, who = DUET_DOOR) {
       return {
         summary: `${unanswered} message(s) from ${ownerName()} to answer, ${made.length} request(s) you made (${waiting} waiting for your review), ${forMe.length} request(s) for you, ${messages.length} message(s) in the last day.`,
         you_are: who.label,
-        ...review ? { weekly_review: `This week's review of what ${ownerName()} is like is due. When you are done with what is urgent: read_owner_week, then save_owner_review.` } : {},
+        ...review ? { owner_review: `The review of what ${ownerName()} is like is due. When you are done with what is urgent: read_owner_week, then save_owner_review.` } : {},
         messages_from_owner: fromOwner,
         requests_you_made: made,
         requests_for_you: forMe.map(requestView),
+        deliveries_to_review: await deliveriesToReview(store, ME),
         messages_for_you: messages
       };
     })
@@ -284,6 +290,7 @@ function createDuetServer(store, door, who = DUET_DOOR) {
       await store.noteActivity(ME);
       const until = Date.now() + (args.wait_seconds ?? 0) * 1e3;
       for (; ; ) {
+        if (args.wait_seconds && who.manager) await watching(store.sql, args.request_id);
         const detail = await store.getTask(args.request_id);
         const task = detail.task;
         const answer = await answerOf(store, who, task);
@@ -406,12 +413,13 @@ function createDuetServer(store, door, who = DUET_DOOR) {
     "update_request",
     {
       title: "Answer a request made to you",
-      description: 'Report on a request another agent made to you (check_inbox lists them under requests_for_you). status "working": you started. status "done": message is your complete answer, and whoever asked is told. status "blocked": message says what you are missing. Write the message in Spanish.',
+      description: 'Report on a request another agent made to you (check_inbox lists them under requests_for_you). status "working": you started. status "done": message is your complete answer, and whoever asked is told. proof: only when you already sent the work outside Hermes yourself (a WhatsApp group, an email, a listing): where and when it went, in Spanish. With it the card closes by itself. status "blocked": message says what you are missing. Write the message in Spanish.',
       inputSchema: {
         request_id: z.string().trim().min(1),
         status: z.enum(["working", "done", "blocked"]),
         message: z.string().trim().min(1).max(6e3),
-        links: z.array(z.string().trim().min(1).max(600)).max(10).optional()
+        links: z.array(z.string().trim().min(1).max(600)).max(10).optional(),
+        proof: z.string().trim().min(1).max(2e3).optional()
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
     },
@@ -426,7 +434,8 @@ function createDuetServer(store, door, who = DUET_DOOR) {
         task = claim.task;
       }
       const status = args.status === "working" ? "in_progress" : args.status === "done" ? "needs_review" : "blocked";
-      const posted = await store.postUpdate({ taskId: task.id, author: ME, message: args.message, status, evidence: args.links });
+      const posted = await store.postUpdate({ taskId: task.id, author: ME, message: args.message, status, evidence: args.links, proof: args.proof });
+      if (posted.task.status === "needs_review") await reviewAfterDelivery(store, posted.task);
       const requester = task.requested_by?.trim() ?? "";
       if (args.status !== "working" && requester && !isSelf(who, requester)) {
         const lead = args.status === "blocked" ? `Bloqueado en \xAB${task.title}\xBB: ` : "";
@@ -442,6 +451,7 @@ ${args.links.join("\n")}` : ""}`, task.id);
     })
   );
   if (who.manager) registerOwnerProfile(server, store, guard);
+  registerReviewTool(server, store, { guard, me: ME });
   registerMemoryTools(server, store, { guard, me: ME });
   registerTeamTools(server, store, { guard, mode: who.manager ? "manager" : "reader" });
   return server;
@@ -457,7 +467,7 @@ function instructions(who) {
     "Owner reads the board in Spanish, on his phone. Write every title, request, message and reason in plain Spanish.",
     "Files: Owner can attach photos, videos and documents in the chat. They come under files with a file_id and a link; get_file shows you a photo, ask_agent with file_ids passes them on to an agent, and reply_to_owner with file_urls sends him one.",
     `Owner also writes to you from the chat of his panel (he picks "Para: ${who.label}"). check_inbox lists those under messages_from_owner; answer there with reply_to_owner.`,
-    who.manager ? "When Claude in the cloud is set up, Hermes starts a run of yours the moment Owner writes to you, an agent asks you for something or an agent answers one of your requests; the run gets only a short notice, so read the real message with check_inbox or get_request. Otherwise nothing wakes you up: you only see answers and messages when you call get_request or check_inbox." : "Nothing here wakes you up. You only see answers and messages when you call get_request or check_inbox, so call check_inbox at the start of every session.",
+    who.manager ? "Hermes has you opened in a new chat the moment Owner writes to you, an agent asks you for something or an agent answers one of your requests. That chat starts with a short notice only: read the real message with check_inbox or get_request, do it, and answer in Hermes. Nobody reads what you write in that chat." : "Nothing here wakes you up. You only see answers and messages when you call get_request or check_inbox, so call check_inbox at the start of every session.",
     "Owner may ask you for information that lives with other agents. Look on the board first with search_everything and read_memory, and ask an agent only for what is not there.",
     ...untouchable().length ? [`You cannot reach the ${listOf(untouchable(), "or")} agents: Owner handles those himself and the server refuses.`] : [],
     "Agents act in the real world (they can message guests and staff, change prices, publish). Hand out only what Owner asked for, and when a request would send something outside the board (WhatsApp, email, a listing), say so to Owner first unless he already told you to do it.",

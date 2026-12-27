@@ -8,7 +8,9 @@ const EVENT_TYPES = [
   "task.closed",
   "task.rejected",
   "task.reassigned",
-  "task.handoff_note"
+  "task.handoff_note",
+  "task.review_asked",
+  "task.reviewed"
 ];
 const HELD_STATUSES = ["claimed", "in_progress", "blocked"];
 const DEFAULT_ASSIGNEE = "grok";

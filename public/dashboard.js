@@ -854,9 +854,11 @@ function dotAvatar(size, asleep, mode) {
   return `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" width="${size}" height="${size}" viewBox="0 0 100 100" data-shape="dot" aria-hidden="true"><defs><radialGradient id="${id}-g" cx="32%" cy="24%" r="85%"><stop offset="0" stop-color="#f0b2ee"/><stop offset="0.48" stop-color="#d472dc"/><stop offset="1" stop-color="#a246bb"/></radialGradient>${fur}</defs><g class="ga-rig">${body}${shades}</g></svg>`;
 }
 function codexAvatar(size, asleep, mode) {
-  const state = mode === "still" ? "ga-static" : asleep ? "ga-sleeping" : "ga-idle";
-  const cls = ["ga", "ga-codex", state, mode === "float" && !asleep ? "ball-idle" : ""].filter(Boolean).join(" ");
-  return `<img class="${cls}" src="/icons/codex-figura.png" width="${size}" height="${size}" alt="" aria-hidden="true" draggable="false">`;
+  return logoAvatar("/icons/codex-figura.png", size, asleep, mode, 13);
+}
+function logoAvatar(src, size, asleep, mode, air) {
+  const cls = ["ga", "ga-codex", mode === "still" ? "ga-static" : asleep ? "ga-sleeping" : "ga-idle", mode === "float" && !asleep ? "ball-idle" : ""].filter(Boolean).join(" ");
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" width="${size}" height="${size}" viewBox="${-air} ${-air} ${100 + air * 2} ${100 + air * 2}" aria-hidden="true"><image href="${src}" width="100" height="100"/></svg>`;
 }
 function claudeAgentAvatar(size, asleep) {
   return claude(asleep).replace('width="72" height="48"', `width="${size}" height="${Math.round(size * 2 / 3)}"`);
@@ -865,7 +867,7 @@ const SPARK = "M50 4C52 32 68 48 96 50C68 52 52 68 50 96C48 68 32 52 4 50C32 48 
 function geminiAvatar(size, asleep, mode) {
   const id = `gem${size}`;
   const cls = ["ga", "ga-codex", mode === "still" ? "ga-static" : asleep ? "ga-sleeping" : "ga-idle", mode === "float" && !asleep ? "ball-idle" : ""].filter(Boolean).join(" ");
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" x1="0.1" y1="0.75" x2="0.9" y2="0.25"><stop offset="0" stop-color="#4c8df6"/><stop offset="0.55" stop-color="#9b72cb"/><stop offset="1" stop-color="#d96570"/></linearGradient></defs><path d="${SPARK}" fill="url(#${id})"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" width="${size}" height="${size}" viewBox="-12 -12 124 124" aria-hidden="true"><defs><linearGradient id="${id}" x1="0.1" y1="0.75" x2="0.9" y2="0.25"><stop offset="0" stop-color="#4c8df6"/><stop offset="0.55" stop-color="#9b72cb"/><stop offset="1" stop-color="#d96570"/></linearGradient></defs><path d="${SPARK}" fill="url(#${id})"/></svg>`;
 }
 function pictureAvatar(src, size, asleep, mode, round) {
   const cls = ["ga", "ga-codex", round ? "ga-foto" : "", mode === "still" ? "ga-static" : asleep ? "ga-sleeping" : "ga-idle", mode === "float" && !asleep ? "ball-idle" : ""].filter(Boolean).join(" ");
@@ -876,7 +878,7 @@ function avatarFor(name, size, asleep, mode) {
   const key = shortWho(name).toLowerCase();
   if (botPictures[key]) return pictureAvatar(botPictures[key], size, asleep, mode, true);
   if (botKinds[key] === "gemini") return geminiAvatar(size, asleep, mode);
-  if (botKinds[key] === "chatgpt") return pictureAvatar("/icons/chatgpt-figura.png", size, asleep, mode, false);
+  if (botKinds[key] === "chatgpt") return logoAvatar("/icons/chatgpt-figura.png", size, asleep, mode, 13);
   if (botKinds[key] === "dot") return dotAvatar(size, asleep, mode);
   if (botKinds[key] === "codex") return codexAvatar(size, asleep, mode);
   if (botKinds[key] === "claude") return claudeAgentAvatar(size, asleep && mode !== "still");
@@ -954,6 +956,7 @@ function colOf(status) {
   return status === "open" ? "abierta" : status === "needs_review" ? "revision" : status === "done" ? "lista" : "curso";
 }
 function replyFor(task, snapshot) {
+  if (task.expediente?.proof && task.close_reason) return task.close_reason;
   const talks = snapshot?.talks || [];
   const hits = talks.filter((row) => row.task_id === task.id && normName(row.to) === "claude");
   if (hits.length) return hits[hits.length - 1].note || hits[hits.length - 1].text || "";
@@ -972,7 +975,9 @@ function jobsFrom(tasks, snapshot) {
     pri: task.priority || "normal",
     blocked: task.status === "blocked",
     id: task.id,
-    reply: task.status === "done" ? replyFor(task, snapshot) : ""
+    reply: task.status === "done" ? replyFor(task, snapshot) : "",
+    exp: task.expediente || null,
+    done: task.status === "done"
   }));
 }
 function unreadElon(chat2) {
@@ -984,7 +989,34 @@ function markChatSeen(chat2) {
   if (!ids.length) return;
   localStorage.setItem("talk-ai-chat-seen", String(Math.max(...ids)));
 }
-const liveCardHTML = (job) => `<article class="kcard" ${job.id ? `id="${job.id}"` : ""} data-col="${job.col}" data-who="${quote(job.who)}"><strong>${escapeHtml(job.title)}</strong>${job.blocked ? '<em class="flag">Bloqueada</em>' : ""}<div class="own"><span class="who">${avatarFor(job.who, 16, false, "still") || mini(job.who)} ${escapeHtml(job.who === "claude" ? "Claude" : job.who)}</span><span>${escapeHtml(job.pri)}</span></div>${job.reply ? `<p class="reply"><i class="check" aria-hidden="true">\u2713</i><span>${escapeHtml(job.reply)}</span></p>` : ""}</article>`;
+function expedienteSteps(exp, done) {
+  const files = exp.files || [];
+  const review = exp.review;
+  const who = review ? labelOf(review.by) : "";
+  const reviewStep = !review ? ["", done ? "No la revis\xF3 otra IA" : "Todav\xEDa no la revis\xF3 otra IA"] : review.state === "ok" ? ["ok", `${who}: ${review.note || "coincide con lo pedido"}`] : review.state === "missing" ? ["bad", `${who}: ${review.note || "falta algo"}`] : done ? ["", `${who} no lleg\xF3 a contestar`] : ["wait", `${who} la est\xE1 comparando con lo pedido`];
+  return [
+    ["Pedido", "ok", ""],
+    ["Archivo", files.length ? "ok" : "", files.length === 1 ? "1 archivo" : files.length ? `${files.length} archivos` : "Todav\xEDa sin archivo"],
+    ["Revisi\xF3n", ...reviewStep],
+    ["Env\xEDo", exp.proof ? "ok" : "", exp.proof || (done ? "Sin comprobante de env\xEDo" : "Falta el comprobante de env\xEDo")]
+  ];
+}
+const EXP_MARK = { ok: "\u2713", bad: "!", wait: "", "": "" };
+const EXP_WORD = { ok: "listo", bad: "falta algo", wait: "en eso", "": "pendiente" };
+function expedienteHTML(exp, done) {
+  if (!exp) return "";
+  const steps = expedienteSteps(exp, done);
+  const row = steps.map(([label, how]) => `<li class="${how}"><i aria-hidden="true">${EXP_MARK[how]}</i>${label}<span class="sr">: ${EXP_WORD[how]}</span></li>`).join("");
+  const now = done ? null : steps.find(([, how]) => how === "bad") || steps.find(([, how]) => how === "wait") || steps.find(([, how]) => how === "");
+  const files = exp.files || [];
+  const shots = files.slice(0, 3).map((file) => /^image\/(png|jpeg|webp|gif)$/.test(file.mime || "") ? `<a class="exp-shot" href="${quote(file.url)}" target="_blank" rel="noopener"><img src="${quote(file.url)}" alt="${quote(file.name)}" loading="lazy" /></a>` : `<a class="exp-doc" href="${quote(file.url)}" target="_blank" rel="noopener"><span aria-hidden="true">\u25A4</span> ${escapeHtml(file.name)}</a>`).join("");
+  const more = files.length > 3 ? `<span class="exp-more">+${files.length - 3}</span>` : "";
+  return `<ol class="exp-steps" aria-label="Pasos del pedido">${row}</ol>${now ? `<p class="exp-now ${now[1]}">${escapeHtml(now[2])}</p>` : ""}${shots ? `<div class="exp-files">${shots}${more}</div>` : ""}`;
+}
+document.addEventListener("click", (event) => {
+  if (event.target.closest?.(".exp-files a")) event.stopPropagation();
+}, true);
+const liveCardHTML = (job) => `<article class="kcard" ${job.id ? `id="${job.id}"` : ""} data-col="${job.col}" data-who="${quote(job.who)}"><strong>${escapeHtml(job.title)}</strong>${job.blocked ? '<em class="flag">Bloqueada</em>' : ""}<div class="own"><span class="who">${avatarFor(job.who, 16, false, "still") || mini(job.who)} ${escapeHtml(job.who === "claude" ? "Claude" : job.who)}</span><span>${escapeHtml(job.pri)}</span></div>${expedienteHTML(job.exp, job.done)}${job.reply ? `<p class="reply"><i class="check" aria-hidden="true">\u2713</i><span>${escapeHtml(job.reply)}</span></p>` : ""}</article>`;
 function captureKanban(root) {
   const map = /* @__PURE__ */ new Map();
   root.querySelectorAll(".kcard[id]").forEach((card) => {
@@ -1088,8 +1120,9 @@ function saysOf(snapshot, parentOf) {
     if (event.type === "task.created") out.push({ from: "claude", to: payload.assignee || task?.assignee || "grok", note: title, at, kind: "work" });
     else if (event.type === "task.claimed") out.push({ from: payload.claimant || actor2, to: parentOf(payload.claimant || actor2), note: `La tomo: ${title}`, at, kind: "message" });
     else if (event.type === "task.updated" && payload.message) out.push({ from: actor2, to: normName(actor2) === "claude" ? holder : parentOf(actor2), note: payload.message, at, kind: event.to_status === "needs_review" ? "done" : "message" });
-    else if (event.type === "task.closed") out.push({ from: "claude", to: holder, note: `Aceptada: ${title}`, at, kind: "done" });
-    else if (event.type === "task.rejected") out.push({ from: "claude", to: holder, note: `Devuelta: ${payload.reason || title}`, at, kind: "work" });
+    else if (event.type === "task.closed") out.push(payload.auto && normName(actor2) !== "hermes" ? { from: actor2, to: "claude", note: `Enviada: ${title}`, at, kind: "done" } : { from: "claude", to: holder, note: `${payload.auto ? "Lista" : "Aceptada"}: ${title}`, at, kind: "done" });
+    else if (event.type === "task.reviewed") out.push({ from: actor2, to: holder, note: payload.verdict === "ok" ? `Coincide con lo pedido: ${title}` : `Falta algo: ${payload.note || title}`, at, kind: "message" });
+    else if (event.type === "task.rejected") out.push({ from: ["owner", "hermes"].includes(normName(actor2)) ? "claude" : actor2, to: holder, note: `Devuelta: ${payload.reason || title}`, at, kind: "work" });
     else if (event.type === "task.reassigned") out.push({ from: "claude", to: holder, note: `Vuelve a la cola: ${title}`, at, kind: "work" });
   });
   return out.filter((say) => String(say.note || "").trim() && normName(say.from) && normName(say.to) && normName(say.from) !== normName(say.to)).sort((a, b) => a.at - b.at);
@@ -1461,6 +1494,15 @@ function replyInChat(ref) {
     area.focus();
   }
 }
+function wakeWord(message, answered) {
+  const wake = message?.wake;
+  if (!wake) return "";
+  if (wake.state === "seen") return "Le\xEDdo";
+  if (answered) return "";
+  const who = labelOf(message.agent || "Elon Bot");
+  if (wake.state === "sent") return `${labelOf(wake.by)} est\xE1 abriendo a ${who}\u2026`;
+  return wake.state === "failed" ? `${labelOf(wake.by)} no pudo abrir a ${who}` : `${labelOf(wake.by)} no abri\xF3 a ${who} a tiempo`;
+}
 function threadHTML(messages, paintedId) {
   let html = "";
   let day = "";
@@ -1468,7 +1510,8 @@ function threadHTML(messages, paintedId) {
   const dotRead = dotLastRead();
   const close = () => {
     if (!open) return;
-    const seen = open.toDot ? dotRead >= open.last.getTime() ? " \xB7 Le\xEDdo" : " \xB7 Sin leer" : "";
+    const word = open.wake ? wakeWord(open.wake, messages.some((row) => row.id > open.wake.id && row.author !== "owner" && normName(senderOf(row).name) === normName(labelOf(open.wake.agent)))) : "";
+    const seen = open.wake ? word ? ` \xB7 ${escapeHtml(word)}` : "" : open.toDot ? dotRead >= open.last.getTime() ? " \xB7 Le\xEDdo" : " \xB7 Sin leer" : "";
     html += `<span class="meta">${open.mine && open.to ? `Para ${escapeHtml(open.to)} \xB7 ` : ""}${timeWord(open.last)}${seen}</span></div></div>`;
     open = null;
   };
@@ -1492,6 +1535,7 @@ function threadHTML(messages, paintedId) {
       html += who.mine ? '<div class="grp mine"><div class="stack">' : `<div class="grp"><span class="ava${who.key === "duet" || who.key === "claude" ? " ava-claude" : ""}" title="${quote(who.name)}">${who.face}</span><div class="stack"><span class="who-name">${escapeHtml(who.name)}</span>`;
     }
     open.last = at;
+    open.wake = who.mine && message.wake ? message : null;
     const text = escapeHtml(message.text || "");
     const fresh = paintedId != null && Number(message.id || 0) > paintedId ? " new" : "";
     const quoted = message.quote?.text ? `<span class="bub-quote"><b>${escapeHtml(message.quote.author || "")}</b><span>${escapeHtml(message.quote.text)}</span></span>` : "";
@@ -1588,6 +1632,7 @@ const TO_KEY = "talk-ai-chat-to";
 function chatTargets() {
   const dotKey = Object.keys(botKinds).find((key) => botKinds[key] === "dot");
   const list = [];
+  const opener = window.hermesDe?.waker ? `Lo abre ${labelOf(window.hermesDe.waker)} al momento` : "";
   (window.hermesDe?.chat || []).forEach((row) => {
     if (row.to !== "dot") {
       list.push({ to: row.to, label: labelOf(row.to), hint: row.hint });
@@ -1598,8 +1643,8 @@ function chatTargets() {
     list.push({ to: label, label, hint: row.hint });
   });
   if (!list.length) list.push({ to: "Claude", label: "Claude", hint: "La cabeza del equipo" });
-  Object.keys(botKits).filter((key) => botKits[key] && botNames[key]).forEach((key) => list.push({ to: botNames[key], label: labelOf(botNames[key]), hint: "Lo lee cuando revisa Hermes" }));
-  Object.keys(botKinds).filter((key) => ["codex", "claude", "gemini"].includes(botKinds[key]) && botNames[key] && !botKits[key]).forEach((key) => list.push({ to: botNames[key], label: labelOf(botNames[key]), hint: "Lo despierta tu Mac al momento" }));
+  Object.keys(botKits).filter((key) => botKits[key] && botNames[key]).forEach((key) => list.push({ to: botNames[key], label: labelOf(botNames[key]), hint: opener || "Lo lee cuando se lo ped\xEDs en su chat" }));
+  Object.keys(botKinds).filter((key) => ["codex", "claude", "gemini"].includes(botKinds[key]) && botNames[key] && !botKits[key]).forEach((key) => list.push({ to: botNames[key], label: labelOf(botNames[key]), hint: opener || "Lo despierta tu Mac al momento" }));
   return list;
 }
 function chatTarget() {
@@ -1829,7 +1874,7 @@ async function submitChat(area) {
 }
 function chatMark(messages) {
   const last = messages[messages.length - 1];
-  return `${messages.length}|${last ? last.id : 0}`;
+  return `${messages.length}|${last ? last.id : 0}|${messages.map((message) => message.wake?.state || "").join("")}`;
 }
 const net = { lastOk: 0, fails: 0, stream: false, streamAt: 0, rev: "", fullAt: 0, busy: false };
 function paintLivePill() {
@@ -2243,8 +2288,12 @@ window.hermesBridge = {
     return avatarFor(name, size, false, "still") || ball(size, normName(name) === "elon bot" ? "#f5f5f5" : inkOf(name), false);
   },
   label: labelOf,
+  expedienteSteps,
   ball: (size) => ball(size, "#f5f5f5", false),
   gemini: (size) => geminiAvatar(size, false, "still"),
+  codex: (size) => codexAvatar(size, false, "still"),
+  chatgpt: (size) => logoAvatar("/icons/chatgpt-figura.png", size, false, "still", 13),
+  wakeWord,
   // After Owner creates or removes an agent: its figure and name, everywhere, at once.
   reloadBots: () => loadBots(),
   snapshot: () => lastSnapshot,

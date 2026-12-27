@@ -1,11 +1,10 @@
 import { findHermesAgent, findKitAgent } from "./agent-notify.js";
 import { botsSyncedAt, currentBots, normalizeBotName } from "./bots.js";
-import { loadClaudeCloud } from "./claude-cloud.js";
+import { loadWaker, whenItAnswers } from "./despertar.js";
 import { loadDot } from "./dot.js";
 import { BoardError } from "./errors.js";
 import { isManagerName, MANAGER_KEY, MANAGER_LABEL } from "./manager.js";
 import { readMemory } from "./memory.js";
-import { perfil } from "./perfil.js";
 import { grokAgent, pendingRoutineRequests } from "./routines.js";
 import { MODELS } from "./sessions.js";
 import { teamDirectory } from "./team.js";
@@ -60,16 +59,13 @@ async function agentCard(store, rawName) {
       source: sourceOf("Claude"),
       about: row?.does || CLAUDE_ABOUT,
       does_not: row?.does_not ?? "",
-      answers: "Al momento cuando la Mac est\xE1 despierta; en la nube cuando est\xE9 activada.",
+      answers: await whenItAnswers(store.sql, MANAGER_LABEL),
       ...await archetypeOf(store, MANAGER_KEY),
       learned: await notesOf(store, MANAGER_KEY),
       about_from: "Hermes",
-      // Hermes knows how Claude is woken: the Mac script, and the cloud once it is on.
-      routines: [
-        { name: "Despertar en la Mac", when: "Cada 15 segundos, con la Mac despierta", on: true },
-        { name: "Claude en la nube", when: loadClaudeCloud() ? "Al momento" : "Falta activarla", on: loadClaudeCloud() !== null }
-      ],
-      where: "En tu Mac (Local) o en la nube de Claude (Web)",
+      // Nothing of Claude's checks Hermes on a schedule: "answers" says who wakes him.
+      routines: [],
+      where: (await loadWaker(store.sql))?.name === "Elon Bot" ? "En la computadora de Elon Bot (Web) o en tu Mac (Local)" : "En claude.ai (Web) o en tu Mac (Local)",
       last_seen: await lastSeen(store, MANAGER_KEY),
       synced_at: null,
       own: false,
@@ -81,6 +77,7 @@ async function agentCard(store, rawName) {
   const own = await findHermesAgent(store.sql, member.agent);
   if (own) {
     const model = MODELS.find((row) => row.id === own.model)?.label;
+    const waker = await loadWaker(store.sql);
     const engine = own.program === "codex" ? "Codex" : own.program === "gemini" ? "Gemini" : `Claude Code${model ? ` (${model})` : ""}`;
     return {
       agent: member.agent,
@@ -92,8 +89,8 @@ async function agentCard(store, rawName) {
       ...await archetypeOf(store, member.agent),
       learned: await notesOf(store, member.agent),
       about_from: "Hermes",
-      routines: [{ name: `Despertar en la Mac con ${engine}`, when: "Cada 15 segundos, con la Mac despierta", on: true }],
-      where: `En tu Mac, con ${engine}${own.workdir ? `, en la carpeta ${own.workdir}` : ""}`,
+      routines: [],
+      where: `${waker ? `En ${own.program === "codex" ? "ChatGPT" : own.program === "gemini" ? "Gemini" : "Claude"}, en la computadora de ${waker.name}. De respaldo, en` : "En"} tu Mac, con ${engine}${own.workdir ? `, en la carpeta ${own.workdir}` : ""}`,
       last_seen: await lastSeen(store, member.agent),
       synced_at: null,
       own: true,
@@ -143,7 +140,7 @@ async function agentCard(store, rawName) {
     ...await archetypeOf(store, member.agent),
     learned: await notesOf(store, member.agent),
     about_from: bot?.about ? "Grok Bot" : "Hermes",
-    routines: grok ? routines : [{ name: "Revisa Hermes", when: perfil().dot.schedule || "En su tarea programada", on: true }],
+    routines: grok ? routines : [],
     where: grok ? "En la computadora del Bot, en Grok Bot" : "En ChatGPT",
     last_seen: await lastSeen(store, member.agent),
     synced_at: grok ? await botsSyncedAt(store.sql) : null,

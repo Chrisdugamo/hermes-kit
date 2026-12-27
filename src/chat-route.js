@@ -1,10 +1,12 @@
 import { findHermesAgent, findKitAgent } from "./agent-notify.js";
+import { wake } from "./despertar.js";
+import { agentKey } from "./expediente.js";
 import { currentBots, normalizeBotName } from "./bots.js";
 import { loadChatWebhook, postChatWebhook } from "./chat-webhook.js";
 import { wakeForChat } from "./claude-cloud.js";
 import { isDot, isElonName, loadDot, offLimits, shortName } from "./dot.js";
 import { BoardError } from "./errors.js";
-import { downloadFile, fileIdOf, linkedFileIds, mustBeKnownFile, tidyFileName, withoutFileLinks } from "./files.js";
+import { downloadFile, FILE_PATH, fileIdOf, linkedFileIds, mustBeKnownFile, tidyFileName, withoutFileLinks } from "./files.js";
 import { DUET_NAME, isDuetName, isManagerName, MANAGER_LABEL } from "./manager.js";
 import { notifyChatReply } from "./push.js";
 import { ownerName, ownerSet } from "./perfil.js";
@@ -52,7 +54,11 @@ async function chatFromOwner(store, input) {
     quote: input.quote ?? null
   });
   if (recipient.kind === "manager") return { message, to: recipient.name, notified: await wakeForChat(store, message) };
-  if (recipient.kind === "duet" || recipient.kind === "dot" || recipient.kind === "mac" || recipient.kind === "kit") return { message, to: recipient.name, notified: null };
+  if (recipient.kind === "duet") return { message, to: recipient.name, notified: null };
+  if (recipient.kind === "dot" || recipient.kind === "mac" || recipient.kind === "kit") {
+    const sent2 = await wake(store, { agent: recipient.name, why: `${ownerName()} te escribi\xF3${message.task_id ? " en una sesi\xF3n" : ""}.`, subject: `chat:${message.id}` });
+    return { message, to: recipient.name, notified: sent2?.ok ? true : null };
+  }
   const sent = await postChatWebhook(loadChatWebhook(), {
     id: message.id,
     to: recipient.kind === "elon" ? void 0 : recipient.name,
@@ -120,7 +126,23 @@ async function chatToOwner(store, input) {
     taskId
   });
   await notifyChatReply(store, message.text, shortName(who.name));
+  if (taskId && message.attachments.length > 0) {
+    await deliveredByMessage(store, who.name, taskId, "Entreg\xF3 el archivo en la sesi\xF3n.", message.attachments.map((file) => file.id));
+  }
   return message;
+}
+async function deliveredByMessage(store, from, taskId, text, fileIds) {
+  const { task } = await store.getTask(taskId);
+  const holder = task.claimed_by || task.assignee;
+  if (agentKey(holder) !== agentKey(from) || !["open", "claimed", "in_progress"].includes(task.status)) return false;
+  await store.postUpdate({
+    taskId: task.id,
+    author: isManagerName(from) ? "claude" : from,
+    message: text,
+    status: "needs_review",
+    evidence: fileIds.map((id) => `${FILE_PATH}${id}`)
+  });
+  return true;
 }
 async function sessionOfReply(store, who) {
   const last = await store.latestFromOwner(who.stored);
@@ -161,6 +183,7 @@ export {
   ELON_LABEL,
   chatFromOwner,
   chatToOwner,
+  deliveredByMessage,
   fileForModel,
   filesFromUrls,
   filesToSend,

@@ -1,9 +1,11 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "date": "2026-12-26",
   "changes": [
-    "Face ID se pide cada vez que abrís Hermes, y al volver después de 5 minutos. Ya no una vez al día.",
-    "«Nuevo agente» muestra solo las IAs que ya conectaste, Gemini incluida, y te da el mensaje listo para sumarlo desde ahí.",
-    "Un agente nuevo sale en «Nueva sesión» y en «Reunión» apenas las abrís, sin recargar la página."
+    "Tu Grok Bot despierta a las demás: cuando pedís algo, abre Claude, ChatGPT o Gemini en su computadora y le manda el mensaje. Se conecta una vez en «Conectar tus IAs», y ya nadie revisa Hermes por horario.",
+    "Debajo de lo que pediste ves cómo va: la está abriendo, la leyó o no la pudo abrir.",
+    "En una reunión podés elegir varias opciones. Cada una abre su propia sesión, y después podés sumar otra.",
+    "Cada pedido es una sola tarjeta con sus pasos, y se cierra sola cuando llega la prueba de que se hizo.",
+    "Los íconos de ChatGPT y Gemini tienen el mismo tamaño que los demás."
   ]
 }

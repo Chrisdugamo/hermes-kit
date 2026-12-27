@@ -62,7 +62,7 @@ async function postAddressedWebhook(config, payload, options = {}) {
         method: "POST",
         redirect: "error",
         signal: AbortSignal.timeout(timeoutMs),
-        headers: webhookHeaders(config.secret, body, options.nowMs),
+        headers: { ...webhookHeaders(config.secret, body, options.nowMs), ...config.bearer ? { Authorization: `Bearer ${config.bearer}` } : {} },
         body
       });
       return { ok: response.ok, status: response.status };

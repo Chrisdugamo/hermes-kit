@@ -6,6 +6,7 @@ import { BoardError } from "./errors.js";
 import { isManagerName, MANAGER_LABEL } from "./manager.js";
 import { insertMeeting, readMeeting, updateMeeting } from "./meeting-rows.js";
 import { notifyAll } from "./push.js";
+import { createSession } from "./sessions.js";
 import { closeConsulta, consultaAnswers, findMember, openConsulta, teamDirectory } from "./team.js";
 import { ownerName, perfil } from "./perfil.js";
 const MEETING_TOPIC_MAX = 2e3;
@@ -67,6 +68,7 @@ async function callMeeting(store, input, now = /* @__PURE__ */ new Date()) {
     recommended: null,
     chosen: null,
     continuing: [],
+    picks: [],
     created_at: at,
     updated_at: at
   };
@@ -84,7 +86,18 @@ async function callMeeting(store, input, now = /* @__PURE__ */ new Date()) {
 async function meetingDetail(store, id) {
   const meeting = await mustMeeting(store, id);
   const answers = meeting.consulta_id ? await consultaAnswers(store, meeting.consulta_id).catch(() => []) : [];
-  return { meeting, answers };
+  return { meeting, answers, sessions: await sessionsOf(store, meeting) };
+}
+async function sessionsOf(store, meeting) {
+  const sessions = [];
+  for (const pick of meeting.picks) {
+    if (!pick.task_id) continue;
+    const found = await store.getTask(pick.task_id).catch(() => null);
+    if (!found) continue;
+    const who = found.task.claimed_by || found.task.assignee;
+    sessions.push({ option: pick.option, task_id: found.task.id, status: found.task.status, lead: isManagerName(who) ? MANAGER_LABEL : who });
+  }
+  return sessions;
 }
 async function startMeetingResearch(store, id, input, now = /* @__PURE__ */ new Date()) {
   const meeting = await mustMeeting(store, id);
@@ -133,32 +146,47 @@ async function postMeetingOptions(store, id, input, now = /* @__PURE__ */ new Da
   await notifyAll(store, `Reuni\xF3n \xAB${meeting.topic}\xBB: ${options.length} opciones para elegir.`);
   return next;
 }
+function optionsFrom(meeting, input) {
+  const raw = Array.isArray(input.options) ? input.options : [input.option];
+  const picked = [...new Set(raw.map(Number))].sort((a, b) => a - b);
+  if (picked.length === 0) throw new BoardError("invalid_input", "Eleg\xED al menos una opci\xF3n.");
+  for (const option of picked) {
+    if (!Number.isInteger(option) || !meeting.options[option]) throw new BoardError("invalid_input", "Esa opci\xF3n no existe.");
+    if (meeting.picks.some((pick) => pick.option === option)) throw new BoardError("invalid_input", `La opci\xF3n ${option + 1} ya la elegiste.`);
+  }
+  return picked;
+}
 async function chooseMeetingOption(store, id, input, now = /* @__PURE__ */ new Date()) {
-  const meeting = await mustMeeting(store, id);
-  if (meeting.status === "elegida") throw new BoardError("invalid_input", "Ya elegiste una opci\xF3n en esta reuni\xF3n.");
-  if (meeting.status !== "opciones") throw new BoardError("invalid_input", "Todav\xEDa no hay opciones para elegir.");
-  const option = Number(input.option);
-  if (!Number.isInteger(option) || option < 0 || option >= meeting.options.length) throw new BoardError("invalid_input", "Esa opci\xF3n no existe.");
+  let meeting = await mustMeeting(store, id);
+  if (meeting.status !== "opciones" && meeting.status !== "elegida") throw new BoardError("invalid_input", "Todav\xEDa no hay opciones para elegir.");
+  const picked = optionsFrom(meeting, input);
   const table = [MANAGER_LABEL, ...meeting.agents];
   const wanted = Array.isArray(input.continuing) ? input.continuing.map((name) => String(name ?? "").trim()).filter(Boolean) : [];
   const continuing = table.filter((agent) => wanted.some((name) => keyOf(name) === keyOf(agent) || keyOf(agent).startsWith(`${keyOf(name)} -`)));
   if (continuing.length === 0) throw new BoardError("invalid_input", "Eleg\xED al menos una IA de la mesa para seguir.");
-  const picked = meeting.options[option];
-  if (!picked) throw new BoardError("invalid_input", "Esa opci\xF3n no existe.");
-  const next = { ...meeting, status: "elegida", chosen: option, continuing, updated_at: now.toISOString() };
-  await updateMeeting(store.sql, next);
-  const alone = continuing.length === 1 && !isManagerName(continuing[0]) ? continuing[0] : null;
-  const to = alone ?? MANAGER_LABEL;
-  await chatFromOwner(store, {
-    to,
-    text: [
-      `De la reuni\xF3n \xAB${meeting.topic.length > 300 ? `${meeting.topic.slice(0, 299)}\u2026` : meeting.topic}\xBB eleg\xED la opci\xF3n ${option + 1}: \xAB${picked.title}\xBB.`,
-      picked.summary,
-      "",
-      alone ? "Segu\xEDs vos con esto. Contame cuando tengas algo." : `Siguen: ${names(continuing)}. Coordinalo vos y repart\xED el trabajo (meeting_id ${meeting.id}).`
-    ].join("\n")
-  });
-  return { meeting: next, to };
+  const topic = meeting.topic.length > 300 ? `${meeting.topic.slice(0, 299)}\u2026` : meeting.topic;
+  const at = now.toISOString();
+  let to = MANAGER_LABEL;
+  for (const option of picked) {
+    const chosen = meeting.options[option];
+    const opened = await createSession(store, {
+      text: `${chosen.title}
+
+${chosen.summary}
+
+Sale de la reuni\xF3n \xAB${topic}\xBB (meeting_id ${meeting.id}): ${ownerName()} eligi\xF3 esta opci\xF3n para que se haga.`,
+      agents: continuing,
+      workdir: input.workdir,
+      model: input.model,
+      place: input.place
+    }, now);
+    to = opened.to;
+    const pick = { option, task_id: opened.task.id, continuing, at };
+    const everyone = table.filter((agent) => continuing.includes(agent) || meeting.continuing.includes(agent));
+    meeting = { ...meeting, status: "elegida", chosen: meeting.chosen ?? option, continuing: everyone, picks: [...meeting.picks, pick], updated_at: at };
+    await updateMeeting(store.sql, meeting);
+  }
+  return { meeting, to, sessions: await sessionsOf(store, meeting) };
 }
 export {
   MEETING_AGENTS_MAX,

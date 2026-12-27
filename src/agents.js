@@ -1,6 +1,7 @@
 import { findHermesAgent, findKitAgent, notifyAgent } from "./agent-notify.js";
 import { currentBots, listHermesAgents, normalizeBotName } from "./bots.js";
 import { isDot, isElonName, loadDot, offLimits, shortName } from "./dot.js";
+import { loadWaker, MAC_SETTING, onTheirWay } from "./despertar.js";
 import { BoardError } from "./errors.js";
 import { ARQUETIPO_MAX } from "./ficha.js";
 import { loadChatWebhook } from "./chat-webhook.js";
@@ -14,7 +15,6 @@ const AGENT_NAME_MAX = 60;
 const AGENT_ABOUT_MAX = 600;
 const NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} ._'-]*$/u;
 const ELON = "Elon Bot";
-const MAC_SETTING = "mac_seen";
 const MAC_NOTE_EVERY_MS = 60 * 6e4;
 async function noteMac(store, now = /* @__PURE__ */ new Date()) {
   const last = await store.sql.one("SELECT value FROM kit_settings WHERE name = ?", [MAC_SETTING]);
@@ -34,11 +34,13 @@ async function waysIn(store, env = process.env) {
 }
 async function agentOptions(store, env = process.env) {
   const ways = await waysIn(store, env);
+  const waker = await loadWaker(store.sql, env);
+  const who = (label, engine) => (waker ? `Lo abre ${waker.name} en su computadora y, de respaldo, tu Mac con ${engine}` : `Lo despierta tu Mac con ${engine}`) + `, con tu plan de ${label}.`;
   const all = [
-    { id: "chatgpt", label: "ChatGPT", note: "Lo despierta tu Mac con Codex, con tu plan de ChatGPT. Contesta al momento y hace im\xE1genes." },
+    { id: "chatgpt", label: "ChatGPT", note: `${who("ChatGPT", "Codex")} Contesta al momento y hace im\xE1genes.` },
     { id: "grok", label: "Grok", note: "Se lo pido a Elon Bot: lo crea en Grok Bot y aparece aqu\xED cuando mande la lista de agentes." },
-    { id: "claude", label: "Claude", note: "Lo despierta tu Mac con Claude Code, con tu plan de Claude. Contesta al momento." },
-    { id: "gemini", label: "Gemini", note: "Lo despierta tu Mac con la app de Gemini, con tu plan de Google. Contesta al momento y busca en internet; no hace im\xE1genes." }
+    { id: "claude", label: "Claude", note: `${who("Claude", "Claude Code")} Contesta al momento.` },
+    { id: "gemini", label: "Gemini", note: `${who("Google", "la app de Gemini")} Contesta al momento y busca en internet; no hace im\xE1genes.` }
   ];
   return {
     programs: all.flatMap((row) => {
@@ -150,11 +152,12 @@ async function macWork(store) {
   const rows = await store.sql.all("SELECT agent_key, body FROM agent_archetypes");
   const archetypes = new Map(rows.map((row) => [row.agent_key, row.body]));
   const keys = new Set(agents.map((agent) => normalizeBotName(agent.name)));
-  const open = await store.listTasks({ status: "open" });
+  const open = (await store.listTasks({ status: "open" })).filter((task) => keys.has(normalizeBotName(task.assignee)));
+  const taken = await onTheirWay(store.sql, open);
   return {
     agents: agents.map((agent) => ({ ...agent, arquetipo: archetypes.get(normalizeBotName(agent.name)) ?? "" })),
     folders_to_create: folders,
-    tasks: open.filter((task) => keys.has(normalizeBotName(task.assignee))).sort((a, b) => a.created_at.localeCompare(b.created_at))
+    tasks: open.filter((task) => !taken.has(task.id)).sort((a, b) => a.created_at.localeCompare(b.created_at))
   };
 }
 export {

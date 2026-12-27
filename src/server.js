@@ -1,18 +1,20 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { chatToOwner, isOwner, resolveRecipient } from "./chat-route.js";
-import { loadClaudeCloud, wakeManager, wakeOnAnswer, wakeOnMessage } from "./claude-cloud.js";
+import { loadClaudeCloud, wakeClaude, wakeOnAnswer, wakeOnMessage } from "./claude-cloud.js";
+import { registerWakeFailed, wakesForChat, watching } from "./despertar.js";
 import { isDot, loadDot } from "./dot.js";
 import { BoardError } from "./errors.js";
-import { isDuetName, isManagerName, MANAGER_LABEL, managerKeyed } from "./manager.js";
+import { isManagerName, MANAGER_LABEL, managerKeyed } from "./manager.js";
 import { MEMORY_INSTRUCTIONS } from "./memory.js";
 import { registerMemoryTools } from "./memory-tools.js";
 import { markWorkdirMade, readSettings } from "./sessions.js";
 import { CONSULTA_INSTRUCTIONS, MEETING_MANAGER_INSTRUCTIONS, registerTeamTools } from "./team-tools.js";
+import { registerReviewTool, reviewAfterDelivery } from "./review.js";
 import { ACTOR_STATUSES, PRIORITIES, STATUSES, UPDATE_STATUSES } from "./types.js";
 import { notifyAgent } from "./agent-notify.js";
 import { macWork, noteMac } from "./agents.js";
-import { askHead, HEAD_INSTRUCTIONS, registerOwnerProfile, reviewDue } from "./retrato.js";
+import { askHead, HEAD_INSTRUCTIONS, registerOwnerProfile, reviewAsked, reviewDue } from "./retrato.js";
 import { listOf, ownerName, perfil, untouchable } from "./perfil.js";
 const VERSION = "1.0.0";
 function createMcpServer(store, options = {}) {
@@ -50,7 +52,7 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
         assignee: dot ? dot.name : args.assignee && managerKeyed(args.assignee),
         requested_by: args.parent?.trim() || from
       });
-      if (!dot && !isDuetName(task.assignee)) {
+      if (!isManagerName(task.assignee)) {
         await notifyAgent(store, {
           type: "task",
           from,
@@ -64,10 +66,10 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
         });
       }
       if (isManagerName(task.assignee) && !isManagerName(from)) {
-        await wakeManager({ kind: "request", from: whoLabel(from), text: task.objective, request_id: task.id, title: task.title });
+        await wakeClaude(store, { kind: "request", from: whoLabel(from), text: task.objective, request_id: task.id, title: task.title });
       }
       return {
-        summary: dot ? `Created ${task.id} for ${task.assignee}. It answers when it next checks Hermes, and the answer comes back to ${task.requested_by} as a talk.` : `Created ${task.id} for ${task.assignee}.`,
+        summary: dot ? `Created ${task.id} for ${task.assignee}. The answer comes back to ${task.requested_by} as a talk.` : `Created ${task.id} for ${task.assignee}.`,
         task
       };
     })
@@ -125,13 +127,14 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
     "post_update",
     {
       title: "Post update",
-      description: "Executor. Record progress. status is in_progress, blocked, or needs_review. blocked is allowed from any unfinished status. needs_review hands the task to the manager. evidence is a list of URLs, paths, or short text.",
+      description: "Executor. Record progress. status is in_progress, blocked, or needs_review. blocked is allowed from any unfinished status. needs_review hands the task to the manager, and works on a card nobody claimed: whoever delivers becomes its holder. evidence is a list of URLs, paths, or short text; a file goes as its Hermes link (/api/chat/files/...), never as a description of it. When you delivered the work outside the board (sent it to a WhatsApp group, published it), pass proof with where and when it went, in Spanish, with status needs_review: the card closes by itself and nobody has to close it by hand.",
       inputSchema: {
         task_id: z.string().trim().min(1),
         author: z.string().trim().min(1),
         message: z.string().trim().min(1),
         status: z.enum(UPDATE_STATUSES),
-        evidence: z.array(z.string()).optional()
+        evidence: z.array(z.string()).optional(),
+        proof: z.string().trim().min(1).max(2e3).optional()
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
     },
@@ -142,8 +145,14 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
         author: args.author,
         message: args.message,
         status: args.status,
-        evidence: args.evidence
+        evidence: args.evidence,
+        proof: args.proof
       });
+      if (task.status === "done") {
+        const { notifyAll } = await import("./push.js");
+        await notifyAll(store, `${whoLabel(args.author)} entreg\xF3: ${task.title}`);
+      }
+      const reviewer = task.status === "needs_review" ? await reviewAfterDelivery(store, task) : null;
       if (task.status === "needs_review" || task.status === "blocked" && !isManagerName(args.author)) {
         const { notifyAll } = await import("./push.js");
         await notifyAll(store, `${whoLabel(args.author)} ${task.status === "blocked" ? "est\xE1 bloqueado en" : "termin\xF3"}: ${task.title}`);
@@ -151,9 +160,11 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
           await wakeOnAnswer(store, task, whoLabel(args.author), args.message);
         }
       }
-      return { summary: `${task.id} is ${task.status}.`, task };
+      return { summary: `${task.id} is ${task.status}.${reviewer ? ` ${reviewer} compares it with the request; wait for that before sending it anywhere.` : ""}`, task };
     })
   );
+  registerReviewTool(server, store, { guard });
+  registerWakeFailed(server, store);
   server.registerTool(
     "close_task",
     {
@@ -248,9 +259,10 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
     "get_task",
     {
       title: "Get task",
-      description: "Either agent. Full task, update history, and the immutable event log. read_first is the handoff digest from the previous session. Read it before the rest.",
+      description: "Either agent. Full task, update history, and the immutable event log. read_first is the handoff digest from the previous session. Read it before the rest. watch true, repeated every few seconds, is for the manager waiting here for the answer: nobody wakes another Claude for it meanwhile.",
       inputSchema: {
         task_id: z.string().trim().min(1),
+        watch: z.boolean().optional(),
         actor: z.string().trim().min(1).optional()
       },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
@@ -258,6 +270,7 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
     async (args) => guard(async () => {
       if (args.actor) await store.noteActivity(args.actor);
       const detail = await store.getTask(args.task_id);
+      if (args.watch) await watching(store.sql, detail.task.id);
       return {
         read_first: detail.read_first,
         summary: `Task ${detail.task.id} is ${detail.task.status}.`,
@@ -317,7 +330,7 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
       const parent = args.parent ?? args.via ?? null;
       const dot = isDot(args.to) ? loadDot() : null;
       const talk = await store.addTalk({ from: managerKeyed(args.from), to: dot ? dot.name : managerKeyed(args.to), note: args.note, taskId: args.task_id, parent });
-      if (!dot && !isDuetName(talk.to)) {
+      if (!isManagerName(talk.to)) {
         await notifyAgent(store, {
           type: "talk",
           from: talk.from,
@@ -353,11 +366,14 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
       const stored = everyone ? void 0 : (await resolveRecipient(store, args.to)).stored;
       const rows = await store.listChat({ since: args.since, author: "owner", limit: 50, ...everyone ? {} : { to: stored } });
       const messages = [];
+      const wakes = await wakesForChat(store, rows);
       for (const message of rows) {
         const settings = message.task_id ? await readSettings(store, message.task_id) : null;
         messages.push({
           ...message,
           to: message.agent ?? "Elon Bot",
+          // waking: somebody opened that AI for this message, so his Mac waits. answered: it already did.
+          ...wakes.get(message.id) ?? {},
           ...settings ? { session: { task_id: settings.task_id, lead: settings.lead, agents: settings.agents, model: settings.model, workdir: settings.workdir, place: settings.place } } : {}
         });
       }
@@ -413,12 +429,14 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
     },
     async () => guard(async () => {
       await noteMac(store);
+      await store.closeDelivered();
       const work = await macWork(store);
       return {
         summary: `${work.agents.length} agent(s) on the Mac, ${work.tasks.length} card(s) waiting.`,
         ...work,
         // Only whether it is time: what the review says is for the head alone.
-        owner_review_due: await reviewDue(store)
+        owner_review_due: await reviewDue(store),
+        owner_review_asked: await reviewAsked(store)
       };
     })
   );
@@ -469,6 +487,7 @@ function instructions(staleMinutes, sleepMinutes) {
     ...perfil().handsOff.length ? [`Never touch ${listOf(perfil().handsOff, "or")}. Those names belong in do_not_touch. Server-configured defaults are merged into every task.`] : [],
     "Handoff contract: create_task requires objective and done_criteria.",
     "Status flow: open -> claimed -> in_progress -> needs_review -> done. close_task reject sends the task back to in_progress. blocked is allowed from any unfinished status.",
+    "Every request is one card with four steps Owner sees: request, file, review by another AI, and proof of delivery. Whoever makes the piece delivers it with post_update, status needs_review and the file as its Hermes link in evidence. Hermes asks another agent to compare it with the request (review_delivery). Whoever sends it outside the board writes on that same card post_update with status needs_review and proof (where and when it went), and the card closes by itself. Do not open a second card only to send it.",
     "claim_task is a single conditional update. If you lose, the refusal names the holder. Do not retry a lost claim.",
     `A held task (claimed, in_progress, or blocked) with no update for ${staleMinutes} minutes is stale. Only the manager should call reassign_task, which returns it to open and keeps the handoff note.`,
     "Before ending a session, call handoff_note with a short digest. The next session must read read_first on get_task before doing anything else.",
@@ -486,7 +505,7 @@ function instructions(staleMinutes, sleepMinutes) {
     'The manager (actor "claude") runs team queries: when Owner asks what the team knows about a topic, read team_directory, ask only the agents whose topic it is with ask_team, search_everything and read_memory meanwhile, collect with team_answers, answer Owner once saying who said what, save what matters with save_memory, record with set_agent_role any agent that said the topic is not its own, and close with finish_consulta.',
     `${MEETING_MANAGER_INSTRUCTIONS} On this door pass actor "claude".`,
     ...dot ? [
-      `"${dot.name}" is Owner's ChatGPT Dot, not a Grok agent. To ask it for something (for example a photo or an image), call create_task with assignee "${dot.name}" and actor set to your own exact name. It is not instant: the Dot answers when it next checks Hermes. Its answer comes back as a talk addressed to whoever asked, with links to any files.`
+      `"${dot.name}" is Owner's ChatGPT Dot, not a Grok agent. To ask it for something (for example a photo or an image), call create_task with assignee "${dot.name}" and actor set to your own exact name. It is told at once, but it takes minutes. Its answer comes back as a talk addressed to whoever asked, with links to any files.`
     ] : []
   ].join("\n");
 }

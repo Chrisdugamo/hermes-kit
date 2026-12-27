@@ -1,4 +1,7 @@
+import { isWatched, wake as askWaker, wokenByWaker } from "./despertar.js";
+import { MANAGER_LABEL } from "./manager.js";
 import { ownerName, personal } from "./perfil.js";
+import { MODELS, readSettings } from "./sessions.js";
 const ROUTINE_BETA = "experimental-cc-routine-2026-04-01";
 const ROUTINE_TIMEOUT_MS = 8e3;
 const TEXT_MAX = 3e3;
@@ -92,13 +95,31 @@ async function wakeManager(wake, options = {}) {
     return { ok: false, status: 0 };
   }
 }
+function whyClaude(wake) {
+  if (wake.kind === "chat") return `${ownerName()} te escribi\xF3${wake.request_id ? " en una sesi\xF3n" : ""}.`;
+  if (wake.kind === "request") return "Te pidieron algo.";
+  if (wake.kind === "answer") return "Contestaron un pedido tuyo: revisalo.";
+  if (wake.kind === "consulta") return `Llegaron todas las respuestas de una consulta tuya: leelas con team_answers (consulta_id ${wake.consulta_id ?? ""}) y cerrala con finish_consulta.`;
+  return "Te mandaron un mensaje.";
+}
+async function wakeClaude(store, wake, options = {}) {
+  if (loadClaudeCloud(options.env)) return wakeManager(wake, options);
+  if (!await wokenByWaker(store.sql, MANAGER_LABEL, options.env)) return null;
+  const card = wake.consulta_id ?? wake.request_id;
+  if (card && await isWatched(store.sql, card, options.nowMs)) return { ok: true, status: 208 };
+  if (isRepeat(wake, options.nowMs ?? Date.now())) return { ok: true, status: 208 };
+  return askWaker(
+    store,
+    { agent: MANAGER_LABEL, why: whyClaude(wake), subject: wake.message_id != null ? `chat:${wake.message_id}` : `task:${card ?? ""}`, model: options.model },
+    { env: options.env, fetchImpl: options.fetchImpl, ...options.nowMs === void 0 ? {} : { now: new Date(options.nowMs) } }
+  );
+}
 async function wakeOnAnswer(store, task, from, text, options = {}) {
   if (!task.consulta_id) {
-    return wakeManager({ kind: "answer", from, text, request_id: task.id, title: task.title }, options);
+    return wakeClaude(store, { kind: "answer", from, text, request_id: task.id, title: task.title }, options);
   }
-  if (!loadClaudeCloud(options.env)) return null;
   if (await stillWaiting(store, task.consulta_id) > 0) return null;
-  return wakeManager({ kind: "consulta", from, text, request_id: task.consulta_id, consulta_id: task.consulta_id, title: task.title }, options);
+  return wakeClaude(store, { kind: "consulta", from, text, request_id: task.consulta_id, consulta_id: task.consulta_id, title: task.title }, options);
 }
 async function stillWaiting(store, consultaId) {
   const cards = await store.sql.all(
@@ -117,15 +138,21 @@ async function stillWaiting(store, consultaId) {
   return open.filter((card) => !said(card)).length;
 }
 async function wakeOnMessage(store, taskId, from, text, options = {}) {
-  if (taskId && loadClaudeCloud(options.env)) {
+  if (taskId) {
     const { task } = await store.getTask(taskId);
     if (task.consulta_id) return wakeOnAnswer(store, task, from, text, options);
-    return wakeManager({ kind: "answer", from, text, request_id: taskId, title: task.title }, options);
+    return wakeClaude(store, { kind: "answer", from, text, request_id: taskId, title: task.title }, options);
   }
-  return wakeManager({ kind: "message", from, text, request_id: taskId }, options);
+  return wakeClaude(store, { kind: "message", from, text, request_id: taskId }, options);
 }
 async function wakeForChat(store, message, options = {}) {
-  if (!loadClaudeCloud(options.env)) return null;
+  if (!loadClaudeCloud(options.env)) {
+    const session = message.task_id ? await readSettings(store, message.task_id) : null;
+    if (session?.place === "local") return null;
+    const model = MODELS.find((row) => row.id === session?.model)?.label;
+    const sent = await wakeClaude(store, { kind: "chat", from: ownerName(), text: "", message_id: message.id, request_id: message.task_id }, { ...options, model });
+    return sent?.ok ? true : null;
+  }
   await store.markChatHandled(message.id, "cloud");
   const files = message.attachments.length > 0 ? ` (con ${message.attachments.length} archivo(s))` : "";
   const result = await wakeManager({ kind: "chat", from: `${ownerName()}`, text: `${message.text}${files}`, message_id: message.id }, options);
@@ -138,6 +165,7 @@ export {
   SAME_CARD_WINDOW_MS,
   forgetRecentWakes,
   loadClaudeCloud,
+  wakeClaude,
   wakeForChat,
   wakeManager,
   wakeOnAnswer,

@@ -4,10 +4,11 @@ import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { clearBotCache, currentBots, replaceBots } from "./bots.js";
+import { clearBotCache, currentBots, normalizeBotName, replaceBots } from "./bots.js";
 import { chatFromOwner } from "./chat-route.js";
 import { createDotServer, dotRoute, loadDot, uploadKey, uploadRoute, withDot } from "./dot.js";
 import { CLAUDE_DOOR, claudeRoute, createDuetServer, DUET_DOOR, duetRoute, loadClaudeDoor, loadDuet } from "./duet.js";
+import { cameIn, forgetWaker, loadWaker, registerWakeFailed, saveWaker, tryWake } from "./despertar.js";
 import { firstFormFile, mustBeKnownFile, tidyFileName, UPLOAD_MAX_BYTES } from "./files.js";
 import { BoardError } from "./errors.js";
 import { agentCard, setArquetipo } from "./ficha.js";
@@ -28,6 +29,7 @@ import {
   keepPass,
   SESSION_COOKIE
 } from "./faceid.js";
+import { MANAGER_LABEL } from "./manager.js";
 import { notifyAll, rememberHome, vapidKeys } from "./push.js";
 import { createMcpServer } from "./server.js";
 import { agentOptions, createAgent, removeAgent } from "./agents.js";
@@ -191,6 +193,7 @@ async function handleRequest(req, res, store, token, clients) {
       return;
     }
     if (req.method === "GET" && url.pathname === "/api/board") {
+      await store.closeDelivered();
       const rev = await store.boardRevision();
       if (url.searchParams.get("rev") === rev) {
         sendJson(res, 200, { unchanged: true, rev, panel: PANEL_VERSION, now: (/* @__PURE__ */ new Date()).toISOString() });
@@ -208,7 +211,7 @@ async function handleRequest(req, res, store, token, clients) {
       return;
     }
     if (req.method === "GET" && url.pathname === "/api/bots") {
-      sendJson(res, 200, { bots: withDot(await currentBots(storeSql(store))), owner: ownerSet(), chat: perfil().chat });
+      sendJson(res, 200, { bots: withDot(await currentBots(storeSql(store))), owner: ownerSet(), chat: perfil().chat, waker: (await loadWaker(store.sql))?.name ?? null });
       return;
     }
     if (req.method === "POST" && url.pathname === "/api/bots/sync") {
@@ -236,7 +239,7 @@ async function handleRequest(req, res, store, token, clients) {
         sendJson(res, 405, { error: "method_not_allowed" });
         return;
       }
-      await serveAttachment(res, store, decodeURIComponent(url.pathname.slice("/api/chat/files/".length)));
+      await serveAttachment(req, res, store, decodeURIComponent(url.pathname.slice("/api/chat/files/".length)));
       return;
     }
     if (url.pathname === "/api/push/vapid" && req.method === "GET") {
@@ -317,7 +320,12 @@ async function handleRequest(req, res, store, token, clients) {
       sendJson(res, 404, { error: "not_found" });
       return;
     }
-    await serveMcp(req, res, createDotServer(store, dot, publicOrigin(req)));
+    await serveSharedDoor(req, res, store, {
+      platform: "chatgpt",
+      main: dot.name,
+      // One he created in Hermes comes in through the same connector: with its own name, and without the Dot's own rules.
+      server: (name) => createDotServer(store, name === dot.name ? dot : { ...dot, name, path: `/dot/${dot.secret}`, platform: "ChatGPT" }, publicOrigin(req))
+    });
     return;
   }
   const fileHit = /^\/(dot|duet|claude)\/([A-Za-z0-9_-]{16,200})\/files\/([a-f0-9]{24})$/u.exec(url.pathname);
@@ -327,7 +335,7 @@ async function handleRequest(req, res, store, token, clients) {
       sendJson(res, 404, { error: "not_found" });
       return;
     }
-    await serveAttachment(res, store, fileHit[3] ?? "");
+    await serveAttachment(req, res, store, fileHit[3] ?? "");
     return;
   }
   const duetHit = duetRoute(url.pathname);
@@ -347,7 +355,12 @@ async function handleRequest(req, res, store, token, clients) {
       sendJson(res, 404, { error: "not_found" });
       return;
     }
-    await serveMcp(req, res, createDuetServer(store, `${publicOrigin(req)}/claude/${door.secret}/files/`, CLAUDE_DOOR));
+    const base = `${publicOrigin(req)}/claude/${door.secret}`;
+    await serveSharedDoor(req, res, store, {
+      platform: "claude",
+      main: MANAGER_LABEL,
+      server: (name) => name === MANAGER_LABEL ? createDuetServer(store, `${base}/files/`, CLAUDE_DOOR) : createDotServer(store, { name, secret: door.secret, path: `/claude/${door.secret}`, platform: "Claude" }, publicOrigin(req))
+    });
     return;
   }
   const kitHit = kitRoute(url.pathname);
@@ -452,26 +465,45 @@ async function serveKitDoor(req, res, store, token, hit) {
     return;
   }
   if (hit.file) {
-    if (req.method === "GET") await serveAttachment(res, store, hit.file);
+    if (req.method === "GET") await serveAttachment(req, res, store, hit.file);
     else sendJson(res, 405, { error: "method_not_allowed" });
     return;
   }
-  const body = req.method === "POST" ? await readBody(req, 6e6) : void 0;
   if (req.method === "POST") await kitSeen(store, hit.platform);
+  const origin = publicOrigin(req);
+  await serveSharedDoor(req, res, store, {
+    platform: hit.platform,
+    server: (name, manager) => {
+      const mcp = manager ? createDuetServer(store, `${origin}/ia/${hit.platform}/${hit.secret}/files/`, CLAUDE_DOOR) : createDotServer(store, kitDoor(token, hit.platform, hit.secret, name), origin);
+      registerIntroduce(mcp, store, hit.platform);
+      if (hit.platform === "grok") registerWakeFailed(mcp, store);
+      return mcp;
+    }
+  });
+}
+async function serveSharedDoor(req, res, store, door) {
+  const body = req.method === "POST" ? await readBody(req, 6e6) : void 0;
   const call = body;
   const args = call?.method === "tools/call" ? call.params?.arguments : void 0;
-  const soy = typeof args?.soy === "string" ? args.soy : void 0;
+  const soy = typeof args?.soy === "string" ? args.soy.trim() : "";
   if (args) delete args.soy;
-  const who = await kitIdentity(store, hit.platform, soy);
+  const isMain = door.main !== void 0 && (!soy || isSameAgent(soy, door.main));
+  const who = isMain ? { name: door.main, manager: door.main === MANAGER_LABEL } : await kitIdentity(store, door.platform, soy);
   if (!who) {
     sendJson(res, 200, { jsonrpc: "2.0", id: call?.id ?? null, result: { isError: true, content: [{ type: "text", text: `No conozco a \xAB${soy}\xBB. Presentate primero con introduce_team.` }] } });
     return;
   }
-  const origin = publicOrigin(req);
-  const mcp = who.manager ? createDuetServer(store, `${origin}/ia/${hit.platform}/${hit.secret}/files/`, CLAUDE_DOOR) : createDotServer(store, kitDoor(token, hit.platform, hit.secret, who.name), origin);
-  registerIntroduce(mcp, store, hit.platform);
-  const label = platformLabel(hit.platform);
-  await serveMcp(req, res, mcp, { body, whoAmI: `Only for an agent of ${label} other than "${who.name}": its own exact name, as it was introduced with introduce_team. Leave it out when you are "${who.name}".` });
+  if (call?.method === "tools/call" && req.headers["x-hermes-desde"] !== "mac") {
+    await cameIn(store.sql, who.name, call.params?.name ?? "").catch((error) => console.error("[talk-ai] cameIn failed", error));
+  }
+  await serveMcp(req, res, door.server(who.name, who.manager), {
+    body,
+    whoAmI: `Only for an agent of ${platformLabel(door.platform)} other than "${who.name}": its own exact name, as it is on Hermes. Leave it out when you are "${who.name}".`
+  });
+}
+function isSameAgent(said, full) {
+  const key = normalizeBotName(said);
+  return key === normalizeBotName(full) || key === normalizeBotName(full.split(/\s+-\s+/u)[0] ?? full);
 }
 function ownerBrowser(req, token) {
   if (req.headers.authorization) return false;
@@ -534,6 +566,19 @@ async function serveKit(req, res, url, store, token) {
     }
     if (rest === "/paste") {
       await servePanelRead(res, async () => ({ done: await pasteTeam(store, body.platform, body.text), view: await view() }));
+      return;
+    }
+    if (rest === "/waker" || rest === "/waker/quitar" || rest === "/waker/probar") {
+      if (!ownerBrowser(req, token)) {
+        sendJson(res, 403, { error: "owner_only", message: "Esto lo cambia solo el due\xF1o, desde su navegador." });
+        return;
+      }
+      await servePanelRead(res, async () => {
+        if (rest === "/waker") await saveWaker(store.sql, { url: body.url, key: body.key });
+        else if (rest === "/waker/quitar") await forgetWaker(store.sql);
+        else await tryWake(store.sql, body.name);
+        return view();
+      });
       return;
     }
     if (rest === "/foto") {
@@ -679,7 +724,7 @@ async function serveDashboard(req, res, url, store, token) {
     sendFaceIdDoor(res, { cookies: [dropPass(faceIdSite(publicOrigin(req)))] });
     return;
   }
-  const whose = JSON.stringify({ owner: ownerSet(), chat: perfil().chat, faceid }).replace(/</gu, "\\u003c");
+  const whose = JSON.stringify({ owner: ownerSet(), chat: perfil().chat, waker: (await loadWaker(store.sql))?.name ?? null, faceid }).replace(/</gu, "\\u003c");
   const page = readFileSync(join(PUBLIC_DIR, "dashboard.html"), "utf8").replace("</head>", () => `  <script>window.hermesDe = ${whose};${faceid ? OPENED_JUST_NOW : ""}<\/script>
   </head>`);
   res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" });
@@ -956,9 +1001,12 @@ async function serveMeetings(req, res, url, store) {
     return;
   }
   if (req.method === "POST" && choose?.[1]) {
-    const body = await readBody(req, 1e4);
+    const body = await readBody(req, 1e4) ?? {};
     const id = choose[1];
-    await servePanelRead(res, () => chooseMeetingOption(store, id, { option: body?.option, continuing: body?.continuing }));
+    await servePanelRead(
+      res,
+      () => chooseMeetingOption(store, id, { option: body.option, options: body.options, continuing: body.continuing, workdir: body.workdir, model: body.model, place: body.place })
+    );
     return;
   }
   if (req.method === "GET" && /^meet_[a-f0-9]{16}$/u.test(rest)) {
@@ -1058,7 +1106,13 @@ async function serveChatUpload(req, res, url, store) {
     sendJson(res, 400, { error: error.message });
   }
 }
-async function serveAttachment(res, store, id) {
+async function serveAttachment(req, res, store, id) {
+  const etag = `"${id.replace(/[^\w-]/gu, "")}"`;
+  if (req.headers["if-none-match"] === etag && await store.attachmentMeta(id)) {
+    res.writeHead(304, { etag, "cache-control": "private, no-cache" });
+    res.end();
+    return;
+  }
   const file = await store.getAttachment(id);
   if (!file) {
     sendJson(res, 404, { error: "not_found" });
@@ -1082,7 +1136,8 @@ async function serveAttachment(res, store, id) {
     "content-type": file.mime || "application/octet-stream",
     "content-length": bytes.length,
     "content-disposition": `inline; filename="${filename}"`,
-    "cache-control": "private, no-store"
+    etag,
+    "cache-control": "private, no-cache"
   });
   res.end(bytes);
 }

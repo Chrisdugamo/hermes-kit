@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { BoardError, HandoffContractError } from "./errors.js";
+import { agentKey, expedientesFor, PROOF_PREFIX, reviewOf, saveReview, workedOnIt } from "./expediente.js";
 import { isManagerName } from "./manager.js";
 import { listMeetingSummaries } from "./meeting-rows.js";
 import { deriveStage } from "./stage.js";
 import { sqliteSql } from "./sql.js";
+import { WAKE_WAIT_MS, wakesOf, wakeState } from "./wake-rows.js";
 import {
   ACTOR_STATUSES,
   DEFAULT_ASSIGNEE,
@@ -13,6 +15,7 @@ import {
   SLEEP_MINUTES_DEFAULT
 } from "./types.js";
 const PENDING_MESSAGE = 0;
+const DELIVERED_HOURS = 3;
 const CLAIM_SQL = "UPDATE tasks SET status='claimed', claimed_by=?, claimed_at=?, updated_at=?, last_activity_at=? WHERE id=? AND status='open'";
 const PRIORITY_RANK = { urgent: 0, high: 1, normal: 2, low: 3 };
 class TaskStore {
@@ -138,12 +141,18 @@ class TaskStore {
     if (status !== "in_progress" && status !== "blocked" && status !== "needs_review") {
       throw new BoardError("invalid_input", "status must be in_progress, blocked, or needs_review");
     }
-    const evidence = normalizeEvidence(input.evidence);
+    const proof = input.proof?.trim() ?? "";
+    if (proof.length > 2e3) throw new BoardError("invalid_input", "proof is too long");
+    if (proof && status !== "needs_review") {
+      throw new BoardError("invalid_input", "proof goes with status needs_review: it says the work was delivered");
+    }
+    const evidence = normalizeEvidence(proof ? [...input.evidence ?? [], `${PROOF_PREFIX}${proof}`] : input.evidence);
     const at = this.now().toISOString();
     const updateId = newId("update");
-    const event = await this.commit(async (tx) => {
+    const events = await this.commit(async (tx) => {
       const task = await this.mustRow(id, tx);
-      assertUpdateTransition(task.status, status);
+      const late = task.status === "done" && proof !== "" && !task.consulta_id;
+      if (!late) assertUpdateTransition(task.status, status);
       const info = await tx.run(
         `UPDATE tasks
          SET status = @status,
@@ -162,7 +171,7 @@ class TaskStore {
          VALUES (@id, @taskId, @author, @message, @status, @evidence, @at)`,
         { id: updateId, taskId: id, author, message, status, evidence: JSON.stringify(evidence), at }
       );
-      return this.appendEvent(tx, {
+      const updated = await this.appendEvent(tx, {
         taskId: id,
         type: "task.updated",
         fromStatus: task.status,
@@ -171,9 +180,135 @@ class TaskStore {
         payload: { message, evidence, update_id: updateId },
         createdAt: at
       });
+      if (!proof || task.consulta_id) return [updated];
+      const reason = `Entregado con comprobante: ${proof}`;
+      await tx.run(
+        `UPDATE tasks
+         SET status = 'done', close_decision = 'accept', close_reason = @reason, closed_at = @at
+         WHERE id = @id AND status = 'needs_review'`,
+        { id, reason, at }
+      );
+      const closed = await this.appendEvent(tx, {
+        taskId: id,
+        type: "task.closed",
+        fromStatus: "needs_review",
+        toStatus: "done",
+        actor: author,
+        payload: { decision: "accept", reason, auto: true },
+        createdAt: at
+      });
+      return [updated, closed];
+    });
+    for (const event of events) await this.emit(event);
+    return { task: await this.mustView(id), event: events[events.length - 1] };
+  }
+  /** Another AI is asked to compare what was delivered with what was asked. One review per card: a new delivery starts it over. */
+  async askReview(taskId, reviewer) {
+    const at = this.now().toISOString();
+    const event = await this.commit(async (tx) => {
+      const task = await this.mustRow(taskId, tx);
+      await saveReview(tx, { task_id: task.id, by: reviewer, state: "asked", note: null, at });
+      return this.appendEvent(tx, {
+        taskId: task.id,
+        type: "task.review_asked",
+        fromStatus: task.status,
+        toStatus: task.status,
+        actor: reviewer,
+        payload: { reviewer },
+        createdAt: at
+      });
     });
     await this.emit(event);
-    return { task: await this.mustView(id), event };
+  }
+  /**
+   * What another AI found when it compared the delivery with the request. "ok" is written on the card; "missing"
+   * also sends it back to whoever made it, unless it is already in Lista.
+   */
+  async reviewDelivery(input) {
+    const id = requireText(input.taskId, "task_id");
+    const by = requireText(input.by, "reviewer");
+    const note = input.note?.trim() ?? "";
+    if (input.verdict === "missing" && !note) throw new BoardError("invalid_input", "Dec\xED en note qu\xE9 falta o qu\xE9 no coincide con el pedido.");
+    const detail = await this.getTask(id);
+    if (detail.task.status !== "needs_review" && detail.task.status !== "done") {
+      throw new BoardError("invalid_transition", "Esa tarjeta todav\xEDa no tiene una entrega para revisar.");
+    }
+    if (workedOnIt(detail.task, detail.updates, by)) {
+      throw new BoardError("invalid_input", "La entrega la hiciste vos: la tiene que revisar otra IA.");
+    }
+    if (input.verdict === "missing" && detail.task.status === "needs_review") {
+      return (await this.closeTask({ taskId: id, actor: by, decision: "reject", reason: note })).task;
+    }
+    const at = this.now().toISOString();
+    const event = await this.commit(async (tx) => {
+      const task = await this.mustRow(id, tx);
+      return this.writeVerdict(tx, task, by, input.verdict, note || null, at);
+    });
+    await this.emit(event);
+    return this.mustView(id);
+  }
+  /** Deliveries another AI was asked to review and has not looked at yet. */
+  async reviewsWaiting(reviewer) {
+    const rows = await this.sql.all("SELECT task_id, reviewer FROM task_reviews WHERE state = 'asked'");
+    const mine = new Set(rows.filter((row) => agentKey(row.reviewer) === agentKey(reviewer)).map((row) => row.task_id));
+    return mine.size === 0 ? [] : (await this.listAll()).filter((task) => mine.has(task.id) && task.status === "needs_review");
+  }
+  lastSweep = 0;
+  /**
+   * Nothing delivered stays open for days (Owner, 26 Dec 2026): a delivery nobody sent back in DELIVERED_HOURS goes to
+   * Lista by itself, and says so. A team query keeps waiting for the manager. Looks at most once a minute, because the
+   * panel asks for the board every second.
+   */
+  async closeDelivered() {
+    const now = this.now();
+    if (now.getTime() - this.lastSweep < 6e4) return 0;
+    this.lastSweep = now.getTime();
+    const limit = new Date(now.getTime() - DELIVERED_HOURS * 60 * 6e4).toISOString();
+    const rows = await this.sql.all(
+      "SELECT id FROM tasks WHERE status = 'needs_review' AND consulta_id IS NULL AND last_activity_at < ?",
+      [limit]
+    );
+    const at = now.toISOString();
+    let closed = 0;
+    for (const { id } of rows) {
+      const event = await this.commit(async (tx) => {
+        const review = await reviewOf(tx, id);
+        const reason = `${review?.state === "ok" ? `Entregada y revisada por ${review.by}` : "Entregada"}. Se cerr\xF3 sola: pasaron ${DELIVERED_HOURS} horas y nadie la devolvi\xF3.`;
+        const info = await tx.run(
+          `UPDATE tasks
+           SET status = 'done', close_decision = 'accept', close_reason = @reason, closed_at = @at, updated_at = @at
+           WHERE id = @id AND status = 'needs_review' AND last_activity_at < @limit`,
+          { id, reason, at, limit }
+        );
+        if (info.changes !== 1) return null;
+        return this.appendEvent(tx, {
+          taskId: id,
+          type: "task.closed",
+          fromStatus: "needs_review",
+          toStatus: "done",
+          actor: "hermes",
+          payload: { decision: "accept", reason, auto: true },
+          createdAt: at
+        });
+      });
+      if (!event) continue;
+      closed += 1;
+      await this.emit(event);
+    }
+    return closed;
+  }
+  async writeVerdict(tx, task, by, state, note, at) {
+    await saveReview(tx, { task_id: task.id, by, state, note, at });
+    await tx.run("UPDATE tasks SET updated_at = @at, last_activity_at = @at WHERE id = @id", { id: task.id, at });
+    return this.appendEvent(tx, {
+      taskId: task.id,
+      type: "task.reviewed",
+      fromStatus: task.status,
+      toStatus: task.status,
+      actor: by,
+      payload: { verdict: state, note },
+      createdAt: at
+    });
   }
   async closeTask(input) {
     const id = requireText(input.taskId, "task_id");
@@ -209,6 +344,12 @@ class TaskStore {
       );
       if (info.changes !== 1) {
         throw new BoardError("conflict", `Task ${id} changed before it was closed`);
+      }
+      if (agentKey(actor) !== "owner") {
+        const updates = await tx.all("SELECT * FROM updates WHERE task_id = ? ORDER BY created_at ASC", [id]);
+        if (!workedOnIt(task, updates, actor)) {
+          await saveReview(tx, { task_id: id, by: actor, state: decision === "accept" ? "ok" : "missing", note: reason || null, at });
+        }
       }
       return this.appendEvent(tx, {
         taskId: id,
@@ -369,14 +510,21 @@ class TaskStore {
         (SELECT COALESCE(MAX(last_seen_at), '') FROM actors) AS seen_at,
         (SELECT COALESCE(MAX(id), 0) FROM talks) AS talk_id,
         (SELECT COALESCE(MAX(id), 0) FROM chat_messages) AS chat_id,
-        (SELECT COALESCE(MAX(updated_at), '') FROM meetings) AS meeting_at
-    `);
-    return `${row?.event_id ?? 0}|${row?.task_at ?? ""}|${row?.seen_at ?? ""}|${row?.talk_id ?? 0}|${row?.chat_id ?? 0}|${row?.meeting_at ?? ""}`;
+        (SELECT COALESCE(MAX(updated_at), '') FROM meetings) AS meeting_at,
+        (SELECT COUNT(*) FROM wakes WHERE seen_at IS NULL AND failed_at IS NULL AND sent_at > ?) AS waking,
+        (SELECT COALESCE(MAX(sent_at), '') FROM wakes) AS woken_at
+    `, [new Date(this.now().getTime() - WAKE_WAIT_MS).toISOString()]);
+    return `${row?.event_id ?? 0}|${row?.task_at ?? ""}|${row?.seen_at ?? ""}|${row?.talk_id ?? 0}|${row?.chat_id ?? 0}|${row?.meeting_at ?? ""}|${row?.waking ?? 0}|${row?.woken_at ?? ""}`;
   }
   async boardSnapshot() {
     const events = (await this.sql.all("SELECT * FROM events ORDER BY id DESC LIMIT 80")).map(toEvent).reverse();
     const now = this.now().toISOString();
-    const tasks = await this.listAll();
+    const plain = await this.listAll();
+    const expedientes = await expedientesFor(this.sql, plain);
+    const tasks = plain.map((task) => {
+      const expediente = expedientes.get(task.id);
+      return expediente ? { ...task, expediente } : task;
+    });
     const actors = await this.listActors();
     const talks = await this.recentTalks();
     return {
@@ -565,6 +713,8 @@ class TaskStore {
       `SELECT id, message_id, name, mime, size FROM chat_attachments WHERE message_id IN (${ids.map(() => "?").join(", ")}) ORDER BY id ASC`,
       ids
     );
+    const wakes = await wakesOf(this.sql, rows.filter((row) => row.author === "owner").map((row) => `chat:${row.id}`));
+    const now = this.now().getTime();
     return rows.map((row) => ({
       id: row.id,
       author: row.author === "owner" ? "owner" : row.author === "claude" ? "claude" : row.author === "dot" ? "dot" : "elon",
@@ -574,6 +724,7 @@ class TaskStore {
       ...row.handled_by ? { handled_by: row.handled_by } : {},
       task_id: row.task_id ?? null,
       quote: readQuote(row.quote),
+      ...wakeOn(wakes.get(`chat:${row.id}`), now),
       attachments: files.filter((file) => file.message_id === row.id).map((file) => ({ id: file.id, name: file.name, mime: file.mime, size: file.size, url: `/api/chat/files/${file.id}` }))
     }));
   }
@@ -584,11 +735,15 @@ class TaskStore {
        WHERE id IN (SELECT MAX(id) FROM chat_messages WHERE task_id IS NOT NULL GROUP BY task_id)
        ORDER BY id DESC LIMIT ${Math.min(Math.max(limit, 1), 500)}`
     );
+    const wakes = await wakesOf(this.sql, rows.filter((row) => row.author === "owner").map((row) => `chat:${row.id}`));
+    const wakeOf = (id) => wakes.get(`chat:${id}`);
+    const now = this.now().getTime();
     return rows.map((row) => ({
       task_id: row.task_id,
       last_id: Number(row.id),
       last_author: row.author === "owner" ? "owner" : row.author === "claude" ? "claude" : row.author === "dot" ? "dot" : "elon",
-      last_at: row.created_at
+      last_at: row.created_at,
+      ...wakeOf(row.id) ? { wake: wakeState(wakeOf(row.id), now) } : {}
     }));
   }
   /** The last thing Owner wrote to one agent (null agent: Elon Bot), so a reply can land in the same session. */
@@ -803,6 +958,9 @@ class TaskStore {
     return true;
   }
 }
+function wakeOn(row, now) {
+  return row ? { wake: { state: wakeState(row, now), by: row.waker } } : {};
+}
 function isSql(value) {
   return typeof value === "object" && value !== null && "dialect" in value;
 }
@@ -818,11 +976,6 @@ function assertUpdateTransition(from, to) {
       `Cannot move from ${from} to in_progress. Claim the task first, or wait for the manager to reject a review.`
     );
   }
-  if (from === "claimed" || from === "in_progress" || from === "blocked" || from === "needs_review") return;
-  throw new BoardError(
-    "invalid_transition",
-    `Cannot move from ${from} to needs_review. Claim the task and post progress first.`
-  );
 }
 function actorKey(actor, subAgent) {
   const name = actor.trim();
@@ -1018,6 +1171,7 @@ async function storeAttachmentBytes(id, name, mime, bytes) {
 }
 export {
   CLAIM_SQL,
+  DELIVERED_HOURS,
   TaskStore,
   actorKey,
   mergeDoNotTouch

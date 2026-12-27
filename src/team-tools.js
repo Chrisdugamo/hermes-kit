@@ -1,20 +1,17 @@
 import { z } from "zod";
-import { isDot, loadDot } from "./dot.js";
+import { loadDot } from "./dot.js";
 import { BoardError } from "./errors.js";
 import { isManagerName, MANAGER_KEY, managerKeyed } from "./manager.js";
 import { listMeetingSummaries } from "./meeting-rows.js";
 import { MEETING_OPTIONS_MAX, MEETING_OPTIONS_MIN, meetingDetail, postMeetingOptions, startMeetingResearch } from "./meetings.js";
 import { closeConsulta, CONSULTA_MAX_AGENTS, consultaAnswers, openConsulta, setAgentRole, teamDirectory } from "./team.js";
 import { notifyAgent } from "./agent-notify.js";
-import { ownerName, perfil, untouchable } from "./perfil.js";
+import { needsWaking, watching } from "./despertar.js";
+import { ownerName, untouchable } from "./perfil.js";
 const WAIT_MAX_SECONDS = 20;
 async function notifyCards(store, tasks, from, consultaId) {
   const notified = {};
   for (const task of tasks) {
-    if (isDot(task.assignee)) {
-      notified[task.assignee] = null;
-      continue;
-    }
     const sent = await notifyAgent(store, {
       type: "task",
       from,
@@ -28,7 +25,7 @@ async function notifyCards(store, tasks, from, consultaId) {
       read_only: true,
       created_at: task.created_at
     });
-    notified[task.assignee] = sent ? sent.ok : false;
+    notified[task.assignee] = sent ? sent.ok : await needsWaking(store.sql, task.assignee) ? null : false;
   }
   return notified;
 }
@@ -80,7 +77,7 @@ function registerTeamTools(server, store, options) {
     "ask_team",
     {
       title: "Ask several agents the same question",
-      description: `Manager only. A team query (consulta): one read-only question to up to ${CONSULTA_MAX_AGENTS} agents at once, each answering from its own memory. Choose them with team_directory: only the ones whose topic it is (the ChatGPT Dot included when it fits). Agents marked consultas_only may be asked here, never given work. Each gets a card Owner sees on the board; Grok agents are told at once, the Dot sees it at its next check. You get a consulta_id: read the answers with team_answers. Write the question in Spanish and give enough context for an agent to search well.`,
+      description: `Manager only. A team query (consulta): one read-only question to up to ${CONSULTA_MAX_AGENTS} agents at once, each answering from its own memory. Choose them with team_directory: only the ones whose topic it is (the ChatGPT Dot included when it fits). Agents marked consultas_only may be asked here, never given work. Each gets a card Owner sees on the board; They are told at once. You get a consulta_id: read the answers with team_answers. Write the question in Spanish and give enough context for an agent to search well.`,
       inputSchema: {
         question: z.string().trim().min(1).max(3e3),
         agents: z.array(z.string().trim().min(1).max(120)).min(1).max(CONSULTA_MAX_AGENTS),
@@ -100,7 +97,7 @@ function registerTeamTools(server, store, options) {
         summary: `Consulta ${opened.consulta_id} sent to ${opened.cards.length} agent(s).`,
         consulta_id: opened.consulta_id,
         asked: opened.cards.map((card) => ({ ...card, notified: notified[card.agent] })),
-        next: `Call team_answers with wait_seconds ${WAIT_MAX_SECONDS} to collect the answers. Grok agents usually answer within a few minutes${dot ? `; ${dot.agent} only at its next check${perfil().dot.answers ? ` (${perfil().dot.answers})` : ""}` : ""}. When Claude in the cloud is set up, you are woken once every answer is in.`
+        next: `Call team_answers with wait_seconds ${WAIT_MAX_SECONDS} to collect the answers. They usually answer within a few minutes. If you stop waiting, you are woken once every answer is in.`
       };
     })
   );
@@ -120,6 +117,7 @@ function registerTeamTools(server, store, options) {
       await managerOnly(args.actor);
       const until = Date.now() + (args.wait_seconds ?? 0) * 1e3;
       for (; ; ) {
+        if (args.wait_seconds) await watching(store.sql, args.consulta_id);
         const answers = await consultaAnswers(store, args.consulta_id);
         const missing = answers.filter((row) => !row.answered).map((row) => row.agent);
         if (missing.length === 0 || Date.now() >= until) {
@@ -175,7 +173,7 @@ function registerTeamTools(server, store, options) {
       return {
         summary: `Meeting ${detail.meeting.id}: ${status}.`,
         ...detail,
-        next: status === "convocada" ? "Write what the team understood Owner is asking for and the question for the table, and open the research with meeting_research." : status === "investigando" ? waiting.length ? `Waiting for ${waiting.join(", ")}. Research it yourself meanwhile; call get_meeting again (or team_answers with wait_seconds) and post the options with meeting_options.` : "Everyone answered: post about three options with meeting_options." : status === "opciones" ? "Owner is choosing in the panel. Nothing to do until he picks." : "Owner already chose; the chosen option reached the chat."
+        next: status === "convocada" ? "Write what the team understood Owner is asking for and the question for the table, and open the research with meeting_research." : status === "investigando" ? waiting.length ? `Waiting for ${waiting.join(", ")}. Research it yourself meanwhile; call get_meeting again (or team_answers with wait_seconds) and post the options with meeting_options.` : "Everyone answered: post about three options with meeting_options." : status === "opciones" ? "Owner is choosing in the panel. Nothing to do until he picks." : "Owner already chose: each option he picked is a session of its own, and it reaches whoever leads it. He may add another option later."
       };
     })
   );
@@ -183,7 +181,7 @@ function registerTeamTools(server, store, options) {
     "meeting_research",
     {
       title: "Open the research of a meeting",
-      description: 'Manager only. Starts a meeting Owner called: understanding is what the team understood he is asking for (one or two sentences in Spanish, so every agent works on the same thing) and question is what each agent at the table must research and propose. Each agent gets a read-only card titled "Reuni\xF3n: \u2026"; Grok agents are told at once, the Dot sees it at its next check. Research it yourself meanwhile.',
+      description: 'Manager only. Starts a meeting Owner called: understanding is what the team understood he is asking for (one or two sentences in Spanish, so every agent works on the same thing) and question is what each agent at the table must research and propose. Each agent gets a read-only card titled "Reuni\xF3n: \u2026"; They are told at once. Research it yourself meanwhile.',
       inputSchema: {
         meeting_id: z.string().trim().min(1).max(80),
         understanding: z.string().trim().min(1).max(2e3),
@@ -210,7 +208,7 @@ function registerTeamTools(server, store, options) {
     "meeting_options",
     {
       title: "Lay out the options of a meeting",
-      description: `Manager only. With the answers in (or after about 8 minutes, with what you have), give Owner ${MEETING_OPTIONS_MIN} to ${MEETING_OPTIONS_MAX} options, about three: each with a short title, a summary in Spanish (what, how, pros and cons, in a few lines) and by (the agents who proposed or back it, Claude included). recommended is the index, from 0, of the one you would pick. Owner gets a notice and chooses in the panel which option goes on and which AIs continue; the answered cards go to Lista. Then tell him in the chat, in one or two lines, that the options are ready.`,
+      description: `Manager only. With the answers in (or after about 8 minutes, with what you have), give Owner ${MEETING_OPTIONS_MIN} to ${MEETING_OPTIONS_MAX} options, about three: each with a short title, a summary in Spanish (what, how, pros and cons, in a few lines) and by (the agents who proposed or back it, Claude included). recommended is the index, from 0, of the one you would pick. Owner gets a notice and chooses in the panel which options go on (one or several) and which AIs continue; the answered cards go to Lista. Then tell him in the chat, in one or two lines, that the options are ready.`,
       inputSchema: {
         meeting_id: z.string().trim().min(1).max(80),
         options: z.array(
@@ -238,7 +236,7 @@ function registerTeamTools(server, store, options) {
     })
   );
 }
-const MEETING_MANAGER_INSTRUCTIONS = 'Owner calls meetings (Reuni\xF3n) from the panel: a chat message "Reuni\xF3n: \u2026" with a meeting_id reaches you. You run it: get_meeting; meeting_research with what the team understood he is asking for and the question for the table; research it yourself meanwhile; team_answers with wait_seconds, repeated up to about 8 minutes; then meeting_options with about three options and the one you recommend. Tell Owner in the chat, in one or two lines, that the options are ready: he chooses in the panel. When he chooses, a chat message tells you (or the one agent who goes on) which option and who continues.';
+const MEETING_MANAGER_INSTRUCTIONS = 'Owner calls meetings (Reuni\xF3n) from the panel: a chat message "Reuni\xF3n: \u2026" with a meeting_id reaches you. You run it: get_meeting; meeting_research with what the team understood he is asking for and the question for the table; research it yourself meanwhile; team_answers with wait_seconds, repeated up to about 8 minutes; then meeting_options with about three options and the one you recommend. Tell Owner in the chat, in one or two lines, that the options are ready: he chooses in the panel. He may choose several. Each option he picks becomes a session of its own (a card with its messages): it reaches you, or the one agent who goes on with it, as a message inside that session; work each one in its own session.';
 const CONSULTA_INSTRUCTIONS = [
   'A card whose title starts with "Consulta:" (its notice carries read_only true and a consulta_id) is a team query: search your own memory, notes and files for what you know about the topic, and search_everything on Hermes too, then answer on the card with everything useful, or say you know nothing and whose topic it is. It is read-only: do not change anything, contact anyone or start work because of it.',
   'A card whose title starts with "Reuni\xF3n:" comes from a meeting Owner called: research the topic and answer on the card with your best proposal (what you would do, how and why). It is read-only too: do not start the work; Claude gathers the proposals and Owner picks one.',

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-const EMPTY = { owner: "", handsOff: [], consultOnly: [], workdirs: [], chat: [], front: [], news: "", dot: { about: "", not: "", answers: "", schedule: "", notes: [] }, roles: {} };
+const EMPTY = { owner: "", weeklyReview: true, handsOff: [], consultOnly: [], workdirs: [], chat: [], front: [], news: "", dot: { about: "", not: "", notes: [] }, roles: {} };
 const FILE = join(dirname(fileURLToPath(import.meta.url)), "..", "perfil.json");
 let read = null;
 function perfil() {

@@ -43,7 +43,7 @@
     }
   }
   let activity = /* @__PURE__ */ new Map();
-  const meet = { painted: null, mode: null, id: null, seats: null, picked: /* @__PURE__ */ new Set(["Claude"]), more: false, topic: "", detail: null, key: "", option: null, continuing: /* @__PURE__ */ new Set(), busy: false, note: "" };
+  const meet = { painted: null, mode: null, id: null, seats: null, picked: /* @__PURE__ */ new Set(["Claude"]), more: false, topic: "", detail: null, key: "", options: /* @__PURE__ */ new Set(), continuing: /* @__PURE__ */ new Set(), busy: false, note: "" };
   const NONE = "none";
   const STATUS = {
     open: ["Abierta", "st-open"],
@@ -258,6 +258,13 @@
     opciones: ["Opciones para elegir", "st-review"],
     elegida: ["Elegida", "st-done"]
   };
+  function meetStatus(row) {
+    if (row.status !== "elegida") return MEET_STATUS[row.status] || MEET_STATUS.convocada;
+    const opened = (row.picks || []).map((pick) => pick.task_id).filter(Boolean);
+    if (!opened.length) return MEET_STATUS.elegida;
+    const tasks = bridge()?.snapshot()?.tasks || [];
+    return opened.every((id) => tasks.find((task) => task.id === id)?.status === "done") ? ["Lista", "st-done"] : ["En marcha", "st-work"];
+  }
   function meetingsHTML() {
     const meetings = bridge()?.snapshot()?.meetings || [];
     const query = plain(state.query).trim();
@@ -266,7 +273,7 @@
     const folded = !query && state.folded.has("meetings");
     const shown = query || state.everything.has("meetings") ? hits : hits.slice(0, 4);
     const rows = shown.map((row) => {
-      const [word, tone] = MEET_STATUS[row.status] || MEET_STATUS.convocada;
+      const [word, tone] = meetStatus(row);
       const faces = ["Claude", ...row.agents].slice(0, 3).map((name) => `<span class="hs-face" title="${esc(label(name))}">${figure(name, 18)}</span>`).join("");
       const on = meet.id === row.id && document.body.dataset.view === "meeting" ? " on" : "";
       return `<div class="hs-row${on}"><button type="button" class="hs-open" data-meeting="${esc(row.id)}" ${on ? 'aria-current="page"' : ""}>
@@ -606,14 +613,16 @@
     const extra = task.context && !/^Sesión de Hermes/u.test(task.context) ? `
 
 ${task.context}` : "";
-    const entries = [{ key: "r", at: task.created_at, author: asked, text: `${task.objective}${extra}` }];
+    const heard = (id, at) => (detail.messages || []).some((row) => row.id > id && row.author !== "owner") || (detail.updates || []).some((row) => Date.parse(row.created_at) > Date.parse(at) && plain(row.author) !== "owner");
+    const objective = detail.meeting ? task.objective.replace(/\s*Sale de la reunión «[^]*$/u, "") : task.objective;
+    const entries = [{ key: "r", at: task.created_at, author: asked, text: `${objective}${extra}`, note: bridge()?.wakeWord(detail.opening, heard(0, task.created_at)) || "" }];
     for (const update of detail.updates || []) {
       if (plain(update.author) === "owner") continue;
-      entries.push({ key: `u${update.id}`, at: update.created_at, author: update.author, text: update.message, note: (STATUS[update.status] || [""])[0] });
+      entries.push({ key: `u${update.id}`, at: update.created_at, author: update.author, text: update.message, files: update.files || [], note: (STATUS[update.status] || [""])[0] });
     }
     for (const message of detail.messages || []) {
       const who = message.author === "owner" ? "owner" : message.author === "claude" ? message.agent || "Claude" : message.author === "dot" ? lead : message.agent || "Elon Bot";
-      entries.push({ key: `m${message.id}`, at: message.created_at, author: who, text: message.text, files: message.attachments || [], quote: message.quote });
+      entries.push({ key: `m${message.id}`, at: message.created_at, author: who, text: message.text, files: message.attachments || [], quote: message.quote, note: bridge()?.wakeWord(message, heard(message.id, message.created_at)) || "" });
     }
     if (task.handoff_note) entries.push({ key: "h", at: task.handoff_note_at, author: task.handoff_note_author || doer, text: task.handoff_note, note: "Nota de relevo" });
     if (task.close_reason && !(task.status === "done" && plain(task.close_reason).startsWith("owner dio"))) {
@@ -627,7 +636,7 @@ ${task.context}` : "";
     const ended = task.status === "done" ? `<p class="day"><span>Terminada \xB7 ${esc(when(task.closed_at || task.updated_at))}</span></p>` : "";
     const log = `${chatLog(loading ? entries.slice(0, 1) : entries, fresh)}${loading ? "" : ended}`;
     const wait = loading ? "Cargando la conversaci\xF3n\u2026" : entries.length > 1 ? "" : "Todav\xEDa nadie contest\xF3.";
-    const how = settings?.model ? ` \xB7 ${esc(MODEL_LABEL[settings.model] || settings.model)} \xB7 ${esc(settings.workdir || "")} \xB7 ${settings.place === "web" ? "Web" : "Local"}` : "";
+    const how = settings?.model ? ` \xB7 ${esc(MODEL_LABEL[settings.model] || settings.model)} \xB7 ${settings.place === "web" ? window.hermesDe?.waker ? `Con ${esc(label(window.hermesDe.waker))}` : "En la nube" : `En tu Mac${settings.workdir ? `, ${esc(settings.workdir)}` : ""}`}` : "";
     const sameTask = state.paintedTask === task.id;
     state.paintedTask = task.id;
     const before = session.querySelector(".hv-body");
@@ -640,7 +649,9 @@ ${task.context}` : "";
         ${task.status === "done" ? "" : '<button type="button" class="hv-finish">Terminar</button>'}
       </header>
       <div class="hv-body">
+        ${detail.meeting ? `<button type="button" class="hv-meeting" data-from-meeting="${esc(detail.meeting.id)}">${ICON.back}<span>De la reuni\xF3n \xAB${esc(detail.meeting.topic)}\xBB</span></button>` : ""}
         <div class="hv-people" aria-label="Qui\xE9nes trabajan en esta sesi\xF3n">${people}</div>
+        ${stepsHTML(detail.expediente, task)}
         ${log}${wait ? `<p class="hv-wait">${wait}</p>` : ""}
         ${state.sessionNote ? `<p class="hm-error" role="status">${esc(state.sessionNote)}</p>` : ""}
       </div>
@@ -658,6 +669,7 @@ ${task.context}` : "";
     session.querySelectorAll("[data-card]").forEach((button) => {
       button.addEventListener("click", () => openCard(button.dataset.card));
     });
+    session.querySelector("[data-from-meeting]")?.addEventListener("click", (event) => showMeeting(event.currentTarget.dataset.fromMeeting));
     bindReplies(session.querySelector(".hv-log"), (ref) => {
       const quote = state.quotables[ref];
       if (!quote) return;
@@ -711,6 +723,17 @@ ${task.context}` : "";
   }
   function filesOf(files) {
     return (files || []).map((file) => /^image\/(png|jpeg|webp|gif)$/u.test(file.mime || "") ? `<a class="shot" href="${esc(file.url)}" target="_blank" rel="noopener"><img src="${esc(file.url)}" alt="${esc(file.name)}" loading="lazy" /></a>` : /^video\//u.test(file.mime || "") ? `<video class="clip" src="${esc(file.url)}" controls playsinline preload="metadata" aria-label="${esc(file.name)}"></video>` : `<a class="doc" href="${esc(file.url)}" target="_blank" rel="noopener"><i aria-hidden="true">\u25A4</i><span>${esc(file.name)}</span></a>`).join("");
+  }
+  function stepsHTML(exp, task) {
+    if (!exp) return "";
+    const mark = { ok: "\u2713", bad: "!", wait: "", "": "" };
+    const files = exp.files || [];
+    const small = files.map((file) => /^image\/(png|jpeg|webp|gif)$/u.test(file.mime || "") ? `<a class="exp-shot" href="${esc(file.url)}" target="_blank" rel="noopener"><img src="${esc(file.url)}" alt="${esc(file.name)}" loading="lazy" /></a>` : `<a class="exp-doc" href="${esc(file.url)}" target="_blank" rel="noopener"><span aria-hidden="true">\u25A4</span> ${esc(file.name)}</a>`).join("");
+    const rows = window.hermesBridge.expedienteSteps(exp, task.status === "done").map(([name, how, words]) => {
+      const said = name === "Pedido" ? `${label(task.requested_by || "claude")}, ${when(task.created_at)}` : words;
+      return `<li class="${how}"><i aria-hidden="true">${mark[how]}</i><div><b>${esc(name)}</b><span>${esc(said)}</span>${name === "Archivo" && small ? `<div class="exp-files">${small}</div>` : ""}</div></li>`;
+    });
+    return `<ol class="hv-exp" aria-label="Pasos del pedido">${rows.join("")}</ol>`;
   }
   function quoteHTML(quote) {
     if (!quote?.text) return "";
@@ -938,6 +961,44 @@ ${task.context}` : "";
     if (document.body.dataset.view === "new-session") keepWriting("#ns-text", paintNewSession);
     if (first) nsScreen.querySelector("#ns-text")?.focus();
   }
+  function leadPlace(options) {
+    return options?.cloud ? nsPref("place", "web") : "local";
+  }
+  function leadBody(options) {
+    return { model: nsPref("model", "opus"), workdir: nsPref("workdir", options?.workdirs?.[0] || ""), place: leadPlace(options) };
+  }
+  function pillHTML(kind, icon, text, aria) {
+    return `<button type="button" class="ns-chip" data-chip="${kind}" aria-haspopup="menu" aria-label="${esc(aria)}: ${esc(text)}" title="${esc(aria)}">${icon}<span>${esc(text)}</span>${ICON.chevron}</button>`;
+  }
+  function leadPills(options, middle = "") {
+    if (!options) return middle;
+    const local = leadPlace(options) === "local";
+    const model = nsPref("model", "opus");
+    return `${pillHTML("place", local ? ICON.laptop : ICON.cloud, local ? "En tu Mac" : options.waker ? `Con ${label(options.waker)}` : "En la nube", "D\xF3nde trabaja Claude")}
+        ${local ? pillHTML("workdir", ICON.dir, nsPref("workdir", options.workdirs?.[0] || "") || "Elegir carpeta", "Carpeta de trabajo") : ""}
+        ${middle}<span class="ns-spacer"></span>${pillHTML("model", "", MODEL_LABEL[model] || model, "Modelo")}`;
+  }
+  function bindLeadPills(root, options, repaintIt) {
+    if (!options) return;
+    const pick = (key, value) => {
+      nsSave(key, value);
+      repaintIt();
+    };
+    const place2 = leadPlace(options);
+    const model = nsPref("model", "opus");
+    const menus = {
+      workdir: (button) => workdirMenu(button, options, nsPref("workdir", options.workdirs?.[0] || ""), (name) => pick("workdir", name), false),
+      place: (button) => openMenu(button, [
+        { head: "D\xF3nde trabaja Claude" },
+        ...options.cloud ? [{ text: options.waker ? `${label(options.waker)} lo abre` : "En la nube", on: place2 === "web", act: () => pick("place", "web") }] : [],
+        { text: "En tu Mac", note: "Para trabajar en tus archivos", on: place2 === "local", act: () => pick("place", "local") }
+      ]),
+      model: (button) => openMenu(button, [{ head: "Modelo" }, ...options.models.map((row) => ({ text: row.label, on: row.id === model, act: () => pick("model", row.id) }))])
+    };
+    root.querySelectorAll("[data-chip]").forEach((button) => {
+      if (menus[button.dataset.chip]) button.addEventListener("click", () => menus[button.dataset.chip](button));
+    });
+  }
   function nsReady() {
     return ns.text.trim().length > 0 && !ns.busy;
   }
@@ -957,20 +1018,12 @@ ${task.context}` : "";
       return `<button type="button" class="hm-chip${on ? " on" : ""}" data-pick="${esc(seat.agent)}" aria-pressed="${on}">${figure(seat.agent, 22)}<span>${esc(label(seat.agent))}</span></button>`;
     };
     const options = ns.options;
-    const model = nsPref("model", "opus");
-    const workdir = nsPref("workdir", options?.workdirs?.[0] || "");
-    const place2 = options?.cloud ? nsPref("place", "local") : "local";
     const folder = nsPref("folder", "");
     const folderName = state.folders.find((row) => row.id === folder)?.name || "Sin carpeta";
-    const pill = (kind, icon, text, aria) => `<button type="button" class="ns-chip" data-chip="${kind}" aria-haspopup="menu" aria-label="${esc(aria)}: ${esc(text)}" title="${esc(aria)}">${icon}<span>${esc(text)}</span>${ICON.chevron}</button>`;
     const leadPlatform = seats.find((seat) => seat.agent === lead.agent)?.platform;
     const fixedBy = { ChatGPT: "ChatGPT", Codex: "Codex", Claude: "su ficha", Gemini: "Gemini" }[leadPlatform] || "Grok Bot";
     const settingsRow = `<div class="ns-settings" role="group" aria-label="Ajustes de la sesi\xF3n">
-        ${lead.claude && options ? pill("workdir", ICON.dir, workdir || "Elegir carpeta", "Carpeta de trabajo") : ""}
-        ${lead.claude && options ? pill("place", place2 === "web" ? ICON.cloud : ICON.laptop, place2 === "web" ? "Web" : "Local", "D\xF3nde trabaja Claude") : ""}
-        ${pill("folder", ICON.tray, folderName, "Guardar en")}
-        <span class="ns-spacer"></span>
-        ${lead.claude && options ? pill("model", "", MODEL_LABEL[model] || model, "Modelo") : lead.claude ? "" : `<span class="ns-fixed">El modelo lo fija ${esc(fixedBy)}</span>`}
+        ${lead.claude ? leadPills(options, pillHTML("folder", ICON.tray, folderName, "Guardar en")) : `${pillHTML("folder", ICON.tray, folderName, "Guardar en")}<span class="ns-spacer"></span><span class="ns-fixed">El modelo lo fija ${esc(fixedBy)}</span>`}
       </div>`;
     nsScreen.innerHTML = `<div class="hv">
       <header class="hv-head"><button type="button" class="round hv-back" aria-label="Volver">${ICON.close}</button>
@@ -1013,28 +1066,15 @@ ${task.context}` : "";
       paintNewSession();
       nsScreen.querySelector("#ns-text")?.focus();
     };
-    nsScreen.querySelectorAll("[data-chip]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const kind = button.dataset.chip;
-        if (kind === "workdir") {
-          workdirMenu(button, options, workdir, (name) => pick("workdir", name), false);
-        } else if (kind === "place") {
-          openMenu(button, [
-            { head: "D\xF3nde trabaja Claude" },
-            { text: "Local \xB7 tu Mac", on: place2 === "local", act: () => pick("place", "local") },
-            { text: "Web \xB7 nube", on: place2 === "web", disabled: !options.cloud, note: options.cloud ? "" : "Se activa cuando prendamos Claude en la nube", act: () => pick("place", "web") }
-          ]);
-        } else if (kind === "folder") {
-          openMenu(button, [
-            { head: "Guardar en" },
-            { text: "Sin carpeta", on: !folder, act: () => pick("folder", "") },
-            ...state.folders.map((row) => ({ text: row.name, on: row.id === folder, act: () => pick("folder", row.id) }))
-          ]);
-        } else if (kind === "model") {
-          openMenu(button, [{ head: "Modelo" }, ...options.models.map((row) => ({ text: row.label, on: row.id === model, act: () => pick("model", row.id) }))]);
-        }
-      });
+    bindLeadPills(nsScreen, options, () => {
+      paintNewSession();
+      nsScreen.querySelector("#ns-text")?.focus();
     });
+    nsScreen.querySelector('[data-chip="folder"]')?.addEventListener("click", (event) => openMenu(event.currentTarget, [
+      { head: "Guardar en" },
+      { text: "Sin carpeta", on: !folder, act: () => pick("folder", "") },
+      ...state.folders.map((row) => ({ text: row.name, on: row.id === folder, act: () => pick("folder", row.id) }))
+    ]));
     const area = nsScreen.querySelector("#ns-text");
     const send = nsScreen.querySelector(".ns-send");
     const fit = () => {
@@ -1065,7 +1105,7 @@ ${task.context}` : "";
       text: ns.text.trim(),
       agents: [...ns.picked],
       folder_id: nsPref("folder", "") || null,
-      ...lead.claude ? { model: nsPref("model", "opus"), workdir: nsPref("workdir", options?.workdirs?.[0] || ""), place: options?.cloud ? nsPref("place", "local") : "local" } : {}
+      ...lead.claude ? leadBody(options) : {}
     };
     paintNewSession();
     try {
@@ -1221,6 +1261,7 @@ ${task.context}` : "";
       openCard(actor.dataset.name);
       return;
     }
+    if (event.target.closest?.("a[href]")) return;
     const kcard = event.target.closest?.('#stage-app .kcard[id^="task_"]');
     if (kcard) showSession(kcard.id);
   });
@@ -1233,10 +1274,10 @@ ${task.context}` : "";
   });
   const na = { options: null, program: "chatgpt", name: "", about: "", arquetipo: "", model: "sonnet", workdir: "", busy: false, note: "", done: null, timer: 0, looking: false };
   const NA_FIGURE = {
-    chatgpt: () => '<img class="ga ga-codex ga-static" src="/icons/codex-figura.png" width="48" height="48" alt="" aria-hidden="true">',
+    chatgpt: () => bridge()?.codex(52) || "",
     grok: () => figure("Elon Bot", 48),
     claude: () => figure("Claude", 54),
-    gemini: () => bridge()?.gemini(46) || ""
+    gemini: () => bridge()?.gemini(52) || ""
   };
   const NA_WITH = { chatgpt: "con Codex", claude: "con Claude Code", gemini: "con la app de Gemini" };
   async function newAgent() {
@@ -1295,7 +1336,7 @@ ${task.context}` : "";
       const nowWhat = '<div class="na-actions"><button type="button" class="na-ghost" data-na="card">Ver su ficha</button><button type="button" class="na-main" data-na="chat">Escribirle</button></div>';
       if (done.via === "chat") body = done.here ? `<div class="na-done"><div class="na-done-fig">${figure(done.name, 72)}</div>
             <h2>\xAB${esc(done.name)}\xBB ya est\xE1 en el equipo</h2>
-            <p>Trabaja dentro de tu ${esc(where)}: contesta cuando ${esc(where)} revisa Hermes, en su tarea programada o cuando se lo ped\xEDs.</p>${nowWhat}</div>` : `<div class="na-done"><div class="na-done-fig">${KIT_FIGURE[done.program](72)}</div>
+            <p>Trabaja dentro de tu ${esc(where)}. ${window.hermesDe?.waker ? `Cuando le ped\xEDs algo, ${esc(label(window.hermesDe.waker))} lo abre al momento.` : `Contesta cuando se lo ped\xEDs en ${esc(where)}. Para que trabaje solo, conect\xE1 tu Grok Bot en \xABConectar tus IAs\xBB.`}</p>${nowWhat}</div>` : `<div class="na-done"><div class="na-done-fig">${KIT_FIGURE[done.program](72)}</div>
             <h2>Falta un paso en ${esc(where)}</h2>
             <p>Copi\xE1 este mensaje y pegalo en tu chat de ${esc(where)}. Desde ah\xED suma a \xAB${esc(done.name)}\xBB a tu equipo.</p>
             <button type="button" class="kit-copy" data-na="message">${ICON.copy}<span>${done.copied ? "Copiado. Pegalo en el chat" : "Copiar mensaje y abrir chat"}</span></button>
@@ -1413,10 +1454,10 @@ ${task.context}` : "";
     na.busy = false;
     if (document.body.dataset.view === "new-agent") paintNewAgent();
   }
-  const kit = { view: null, open: null, copied: "", bare: false, note: "", paste: false, text: "", busy: false, timer: 0, key: "", all: false };
+  const kit = { view: null, open: null, copied: "", bare: false, note: "", paste: false, text: "", busy: false, timer: 0, key: "", all: false, waker: false, url: "", secret: "" };
   const KIT_FIGURE = {
     claude: (size) => figure("Claude", size + 6),
-    chatgpt: (size) => `<img class="ga ga-static" src="/icons/chatgpt-figura.png" width="${size}" height="${size}" alt="" aria-hidden="true">`,
+    chatgpt: (size) => bridge()?.chatgpt(size) || "",
     grok: (size) => bridge()?.ball(size) || "",
     gemini: (size) => bridge()?.gemini(size) || ""
   };
@@ -1444,7 +1485,7 @@ ${task.context}` : "";
         clearInterval(kit.timer);
         return;
       }
-      if (!document.hidden && kit.open) pullKit();
+      if (!document.hidden && (kit.open || kit.view?.waker?.agents.some((agent) => agent.state === "sent"))) pullKit();
     }, 2500);
   }
   async function pullKit() {
@@ -1465,7 +1506,8 @@ ${task.context}` : "";
       meet.seats = null;
       bridge()?.reloadBots();
     }
-    const key = JSON.stringify([view.owner, view.platforms.map((row) => [row.status, row.link, row.agents])]);
+    if (window.hermesDe) window.hermesDe.waker = view.waker?.name || null;
+    const key = JSON.stringify([view.owner, view.waker, view.platforms.map((row) => [row.status, row.link, row.agents])]);
     if (key === kit.key || document.body.dataset.view !== "kit") return;
     kit.key = key;
     paintKit();
@@ -1539,6 +1581,7 @@ ${task.context}` : "";
             <span class="kit-words"><strong>${esc(item.label)}</strong><small>${esc(item.already || kitNames(item) || KIT_STATUS[item.status] || (item.id === "claude" ? "La cabeza del equipo" : "Sin conectar"))}</small></span>
             ${item.agents.length > 1 ? `<span class="kit-faces">${item.agents.slice(0, 4).map((agent) => figure(agent.name, 22)).join("")}${item.agents.length > 4 ? `<b>+${item.agents.length - 4}</b>` : ""}</span>` : ""}
             <span class="kit-tick" aria-hidden="true">${kitDone(item) ? ICON.check : ICON.chevron}</span></button>`).join("")}</div>
+        ${done > 0 ? wakerHTML(view.waker) : ""}
         ${done > 0 ? kitNotices() : ""}
         ${done > 0 ? '<div class="na-actions"><button type="button" class="na-main" data-kit="go">Ir a mi equipo</button></div>' : ""}`;
     } else {
@@ -1569,7 +1612,6 @@ ${task.context}` : "";
         ${kit.note ? `<p class="hm-error kit-center" role="alert">${esc(kit.note)}</p>` : ""}
         ${kit.paste ? paste : steps}
         <button type="button" class="kit-swap" data-kit="swap">${kit.paste ? "Volver a los tres pasos" : "\xBFNo te aparece la opci\xF3n? Copiar y pegar"}</button>
-        ${row.status === "lista" ? `<section class="kit-extra"><h3>Que trabaje sola <small>(opcional)</small></h3><p>Mandale este mensaje y va a revisar Hermes cada hora, sin que se lo pidas.</p><button type="button" class="kit-copy" data-kit="watch">${ICON.copy}<span>${kit.copied === "watch" ? "Copiado. Pegalo en el chat" : "Copiar mensaje y abrir chat"}</span></button></section>` : ""}
         <div class="na-actions">${introduced && next ? `<button type="button" class="na-main" data-open="${next.id}">Seguir con ${esc(next.label)}</button>` : `<button type="button" class="${introduced ? "na-main" : "na-ghost"}" data-kit="${introduced ? "go" : "list"}">${introduced ? "Ir a mi equipo" : "Lo hago despu\xE9s"}</button>`}</div>
         ${row.link && (row.keyed || arrived) ? `<button type="button" class="kit-swap small" data-kit="renew">${row.keyed ? "Cambiar el enlace" : `Desconectar ${esc(row.label)}`}</button>` : ""}</div>`;
     }
@@ -1580,6 +1622,30 @@ ${task.context}` : "";
     kitScreen.querySelector(".hv-body").scrollTop = top;
     if (focused) kitScreen.querySelector('textarea, input[type="text"]')?.focus();
     bindKit(row);
+  }
+  function wakerHTML(waker) {
+    if (!waker) return "";
+    const note = kit.note ? `<p class="hm-error" role="alert">${esc(kit.note)}</p>` : "";
+    if (!waker.name) {
+      const form = `<ol class="kit-waker">
+          <li>Mandale este mensaje a tu Grok Bot. Arma la rutina.<button type="button" class="kit-copy" data-kit="wakerMessage">${ICON.copy}<span>${kit.copied === "waker" ? "Copiado. Pegalo en el chat" : "Copiar mensaje y abrir Grok"}</span></button></li>
+          <li>En Grok, abr\xED la rutina y copi\xE1 de \xABWebhook\xBB estas dos cosas.
+            <label>Direcci\xF3n (POST to)<input type="url" data-waker="url" autocomplete="off" spellcheck="false" placeholder="https://\u2026" value="${esc(kit.url)}"></label>
+            <label>Llave<input type="password" data-waker="secret" autocomplete="off" value="${esc(kit.secret)}"></label></li></ol>
+        <button type="button" class="na-main" data-kit="wakerSave"${kit.url.trim() && kit.secret.trim() && !kit.busy ? "" : " disabled"}>${kit.busy ? "Probando\u2026" : "Conectar"}</button>
+        <p class="hm-muted">En la computadora de tu Grok Bot tienen que estar abiertas tus sesiones de Claude, ChatGPT y Gemini. Se inician en Grok, en Settings \u2192 Vault.</p>`;
+      return `<section class="kit-extra kit-wakes"><h3>Que trabajen solas</h3><p>Cuando pidas algo en Hermes, tu Grok Bot abre a esa IA en su computadora y le manda el mensaje.</p>${note}
+        ${kit.waker ? form : `<button type="button" class="kit-copy" data-kit="waker">Conectar mi Grok Bot</button>`}</section>`;
+    }
+    const WORD = { sent: "Abri\xE9ndola\u2026", missed: "Nadie entr\xF3 en 5 minutos" };
+    const rows = waker.agents.map((agent) => {
+      const said = agent.state === "failed" ? agent.note || "No la pudo abrir" : WORD[agent.state] || (agent.ready ? `Funciona \xB7 entr\xF3 ${ago(agent.at)}` : agent.connect ? "Primero conectala arriba" : "Sin probar");
+      const tone = agent.state === "sent" ? "st-work" : agent.state === "failed" || agent.state === "missed" ? "st-blocked" : agent.ready ? "st-done" : "st-open";
+      return `<li><span class="kit-fig">${figure(agent.name, 32)}</span><span class="kit-words"><strong>${esc(label(agent.name))}</strong><small><span class="hs-dot ${tone}" aria-hidden="true"></span>${esc(said)}</small></span>
+        <button type="button" class="kit-try" data-try="${esc(agent.name)}"${kit.busy || agent.state === "sent" ? " disabled" : ""} aria-label="Probar ${esc(label(agent.name))}">Probar</button></li>`;
+    }).join("");
+    return `<section class="kit-extra kit-wakes"><h3>${esc(label(waker.name))} las despierta</h3><p>Cuando ped\xEDs algo, abre a esa IA en su computadora y le manda el mensaje. Nadie revisa Hermes por horario.</p>${note}
+      <ul>${rows}</ul>${waker.pasted ? `<button type="button" class="kit-swap small" data-kit="wakerOff">Desconectar a ${esc(label(waker.name))}</button>` : ""}</section>`;
   }
   function shownLink(row) {
     return row.keyed && !kit.bare ? String(row.link || "").replace(/\/[^/]{20,}\/mcp$/, "/\u2022\u2022\u2022\u2022\u2022\u2022/mcp") : String(row.link || "");
@@ -1608,7 +1674,22 @@ ${task.context}` : "";
       link: () => copyAnd(row.link, null, "link"),
       visit: () => window.open(row.url, "_blank", "noopener"),
       message: () => copyAnd(row.message, row.chat, "message"),
-      watch: () => copyAnd(row.watch, row.chat, "watch"),
+      waker: () => {
+        kit.waker = !kit.waker;
+        kit.note = "";
+        kit.copied = "";
+        paintKit();
+      },
+      wakerMessage: () => copyAnd(kit.view.waker.message, "https://grok.com", "waker"),
+      wakerSave: () => kitSend("/api/kit/waker", { url: kit.url, key: kit.secret }).then((ok) => {
+        if (ok) {
+          Object.assign(kit, { waker: false, url: "", secret: "" });
+          paintKit();
+        }
+      }),
+      wakerOff: () => {
+        if (window.confirm(`\xBFQue ${kit.view.waker.name} ya no las despierte? Despu\xE9s pod\xE9s conectarlo otra vez.`)) kitSend("/api/kit/waker/quitar", {});
+      },
       ask: () => copyAnd(row.paste, row.chat, "ask"),
       paste: () => kitSend("/api/kit/paste", { platform: row.id, text: kit.text }).then((ok) => {
         if (ok) {
@@ -1641,6 +1722,11 @@ ${task.context}` : "";
       }
     };
     kitScreen.querySelectorAll("[data-kit]").forEach((button) => button.addEventListener("click", () => go[button.dataset.kit]()));
+    kitScreen.querySelectorAll("[data-try]").forEach((button) => button.addEventListener("click", () => kitSend("/api/kit/waker/probar", { name: button.dataset.try })));
+    kitScreen.querySelectorAll("[data-waker]").forEach((input) => input.addEventListener("input", () => {
+      kit[input.dataset.waker] = input.value;
+      kitScreen.querySelector('[data-kit="wakerSave"]').disabled = !kit.url.trim() || !kit.secret.trim() || kit.busy;
+    }));
     kitScreen.querySelectorAll("[data-open]").forEach((button) => {
       button.addEventListener("click", () => {
         Object.assign(kit, { open: button.dataset.open, copied: "", bare: false, note: "", paste: false, text: "" });
@@ -1724,8 +1810,8 @@ ${task.context}` : "";
   }
   function meReview(view) {
     const last = view.reviews[0];
-    const words = view.asked ? `Le toca a ${esc(view.head)} la pr\xF3xima vez que despierte.` : last ? `La pr\xF3xima es el ${esc(meDay(view.next_at))}.` : view.fresh >= 3 ? `La primera la hace ${esc(view.head)} la pr\xF3xima vez que despierte.` : "La primera llega cuando le hayas pedido algunas cosas a tu equipo.";
-    return `<section class="me-review"><h2>${last ? `Revisi\xF3n del ${esc(meDay(last.at))}` : "Se revisa cada semana"}</h2>
+    const words = view.asked ? `Le toca a ${esc(view.head)} la pr\xF3xima vez que despierte.` : view.weekly === false ? `${esc(view.head)} lo revisa solo cuando se lo ped\xEDs.` : last ? `La pr\xF3xima es el ${esc(meDay(view.next_at))}.` : view.fresh >= 3 ? `La primera la hace ${esc(view.head)} la pr\xF3xima vez que despierte.` : "La primera llega cuando le hayas pedido algunas cosas a tu equipo.";
+    return `<section class="me-review"><h2>${last ? `Revisi\xF3n del ${esc(meDay(last.at))}` : view.weekly === false ? "Se revisa cuando lo ped\xEDs" : "Se revisa cada semana"}</h2>
       ${last ? `<p>${esc(last.note)}</p>` : ""}
       <div><small>${words}</small>${view.asked || !view.fresh ? "" : '<button type="button" class="me-link" data-me="review">Revisar ahora</button>'}</div></section>`;
   }
@@ -1808,12 +1894,12 @@ ${task.context}` : "";
   }
   lookForNews();
   if (window.hermesDe && !window.hermesDe.owner) setTimeout(openKit, 0);
-  const MEET_STEPS = [["convocada", "Convocada"], ["investigando", "Investigando"], ["opciones", "Opciones"], ["elegida", "Elegida"]];
+  const MEET_STEPS = [["convocada", "Convocada"], ["investigando", "Investigando"], ["opciones", "Opciones"], ["elegida", "En marcha"]];
   function leaveMeeting() {
     meet.mode = null;
     meet.id = null;
     meet.detail = null;
-    meet.option = null;
+    meet.options = /* @__PURE__ */ new Set();
     meet.note = "";
     try {
       sessionStorage.removeItem("hermes-meeting");
@@ -1912,7 +1998,7 @@ ${task.context}` : "";
         ${meet.more ? `<div class="hm-pick hm-others">${others.map(chip).join("")}</div>` : ""}
         <label class="hm-h2" for="hm-topic">Tema de la reuni\xF3n</label>
         <textarea id="hm-topic" class="hm-field" rows="3" maxlength="2000" placeholder="Ej.: \xBFC\xF3mo hago una calculadora en Python?">${esc(meet.topic)}</textarea>
-        <p class="hm-muted">Claude les explica a todos qu\xE9 ped\xEDs, cada IA investiga por su lado y te traen unas 3 opciones. Vos eleg\xEDs con cu\xE1l seguir y qu\xE9 IAs contin\xFAan.</p>
+        <p class="hm-muted">Claude les explica a todos qu\xE9 ped\xEDs, cada IA investiga por su lado y te traen unas 3 opciones. Vos eleg\xEDs una o varias, y cada una abre su propia sesi\xF3n.</p>
         ${meet.note && seats.length ? `<p class="hm-error" role="alert">${esc(meet.note)}</p>` : ""}
       </div>
       <footer class="hv-foot"><button type="button" class="hv-write hm-go"${meetReady() ? "" : " disabled"}>${meet.busy ? "Convocando\u2026" : "Empezar reuni\xF3n"}</button></footer>
@@ -1965,7 +2051,7 @@ ${task.context}` : "";
     leaveSession();
     meet.mode = "open";
     meet.id = id;
-    meet.option = null;
+    meet.options = /* @__PURE__ */ new Set();
     meet.note = "";
     meet.detail = known ? { meeting: known, answers: [] } : null;
     try {
@@ -2003,9 +2089,23 @@ ${task.context}` : "";
       return `<button type="button" class="hm-chip${on ? " on" : ""}" data-continue="${esc(name)}" aria-pressed="${on}">${figure(name, 22)}<span>${esc(label(name))}</span></button>`;
     }).join("");
     const who = [...meet.continuing];
-    const hint = !who.length ? "Eleg\xED al menos una." : who.length === 1 && who[0] !== "Claude" ? `Se lo paso directo a ${label(who[0])} en el chat.` : "Se lo paso a Claude en el chat para que reparta el trabajo.";
-    return `<div class="hm-continue"><p class="hm-h2">\xBFQu\xE9 IAs siguen con esta opci\xF3n?</p><div class="hm-pick">${chips}</div><p class="hm-muted">${esc(hint)}</p>
-      <div class="hf-actions"><button type="button" class="hf-cancel hm-cancel">Cancelar</button><button type="button" class="hf-save hm-confirm"${who.length && !meet.busy ? "" : " disabled"}>${meet.busy ? "Enviando\u2026" : "Seguir con esta opci\xF3n"}</button></div></div>`;
+    const many = meet.options.size > 1;
+    const byClaude = leadsClaude();
+    const hint = !who.length ? "Eleg\xED al menos una." : `${many ? "Cada opci\xF3n abre su sesi\xF3n" : "Se abre una sesi\xF3n"} y ${byClaude ? "la dirige Claude" : `la toma ${label(who[0])}`}.`;
+    const what = many ? `Empezar las ${meet.options.size} opciones` : "Empezar esta opci\xF3n";
+    return `<section class="hm-continue" aria-label="Qui\xE9n sigue"><p class="hm-h2">${many ? `\xBFQui\xE9n sigue con las ${meet.options.size}?` : "\xBFQui\xE9n sigue?"}</p><div class="hm-pick">${chips}</div>
+      <p class="hm-muted">${esc(hint)}</p>
+      ${byClaude && who.length ? `<div class="ns-settings" role="group" aria-label="C\xF3mo trabaja Claude">${leadPills(ns.options)}</div>` : ""}
+      <div class="hf-actions"><button type="button" class="hf-cancel hm-cancel">Cancelar</button><button type="button" class="hf-save hm-confirm"${who.length && !meet.busy ? "" : " disabled"}>${meet.busy ? "Empezando\u2026" : esc(what)}</button></div></section>`;
+  }
+  function leadsClaude() {
+    const who = [...meet.continuing];
+    return who.length !== 1 || who[0] === "Claude";
+  }
+  function backersOf(m) {
+    const by = [...meet.options].flatMap((index) => m.options[index]?.by || []);
+    const names = ["Claude", ...m.agents].filter((name) => by.some((one) => sameName(one, name)));
+    return new Set(names.length ? names : ["Claude"]);
   }
   function paintOpenMeeting() {
     const detail = meet.detail;
@@ -2026,20 +2126,23 @@ ${task.context}` : "";
       return m.status === "investigando" ? "Investigando\u2026" : "Sin respuesta";
     };
     const steps = MEET_STEPS.map(([, word2], index) => `<li class="${index < now ? "done" : index === now ? "now" : ""}">${word2}</li>`).join("");
-    const note = m.status === "convocada" ? "Claude la arranca cuando lee el chat. Si la Mac est\xE1 dormida, empieza cuando se despierte." : m.status === "investigando" ? "Cada IA investiga por su lado. Cuando contesten, Claude junta todo y te trae las opciones." : m.status === "opciones" ? "Eleg\xED la opci\xF3n con la que seguimos." : `Siguen: ${m.continuing.map(label).join(", ")}.`;
+    const note = m.status === "convocada" ? window.hermesDe?.waker ? `${label(window.hermesDe.waker)} est\xE1 abriendo a Claude para que la dirija.` : "Claude la arranca apenas lee el chat." : m.status === "investigando" ? "Cada IA investiga por su lado. Cuando contesten, Claude junta todo y te trae las opciones." : m.status === "opciones" ? "Eleg\xED una o varias. Cada una abre su propia sesi\xF3n." : m.options.length > (m.picks || []).length ? "Cada opci\xF3n elegida tiene su sesi\xF3n. Pod\xE9s sumar otra cuando quieras." : "Cada opci\xF3n elegida tiene su sesi\xF3n.";
     const options = m.options.map((option, index) => {
-      const chosen = m.chosen === index;
-      const picking = meet.option === index;
+      const chosen = (m.picks || []).some((pick) => pick.option === index);
+      const picking = meet.options.has(index);
+      const opened = (detail.sessions || []).find((row) => row.option === index);
+      const [sword, stone] = STATUS[opened?.status] || STATUS.open;
       return `<article class="hm-option${chosen ? " chosen" : ""}${picking ? " picking" : ""}">
-          <div class="hm-ohead"><span class="hm-num">${index + 1}</span><h3>${esc(option.title)}</h3>${m.recommended === index ? '<span class="hm-tag">Recomendada</span>' : ""}${chosen ? '<span class="hm-tag on">Elegida</span>' : ""}</div>
+          <div class="hm-ohead"><span class="hm-num">${index + 1}</span><h3>${esc(option.title)}</h3></div>
+          ${m.recommended === index || chosen ? `<p class="hm-tags">${m.recommended === index ? '<span class="hm-tag">Recomendada</span>' : ""}${chosen ? '<span class="hm-tag on">Elegida</span>' : ""}</p>` : ""}
           <p class="hv-text">${textHTML(option.summary)}</p>
           ${option.by?.length ? `<p class="hm-by">Propone: ${esc(option.by.map(label).join(", "))}</p>` : ""}
-          ${m.status === "opciones" && !picking ? `<button type="button" class="hm-pickit" data-option="${index}">Elegir esta</button>` : ""}
-          ${picking ? continueHTML(m) : ""}
+          ${opened ? `<button type="button" class="hm-session" data-session="${esc(opened.task_id)}"><span class="hs-dot ${stone}" aria-hidden="true"></span><span>Ver la sesi\xF3n</span><small>${esc(sword)} \xB7 ${esc(label(opened.lead))}</small>${ICON.chevron}</button>` : ""}
+          ${!chosen && ["opciones", "elegida"].includes(m.status) ? `<button type="button" class="hm-pickit${picking ? " on" : ""}" data-option="${index}" aria-pressed="${picking}">${picking ? `${ICON.check}<span>Marcada</span>` : `<span>${m.status === "elegida" ? "Sumar esta" : "Elegir esta"}</span>`}</button>` : ""}
         </article>`;
     }).join("");
     const replies = (detail.answers || []).filter((row) => row.answer).map((row) => `<details class="hm-reply"><summary><span class="hm-rfig">${figure(row.agent, 22)}</span><span>${esc(label(row.agent))}</span><em>${row.answered ? "Contest\xF3" : "Avance"}</em></summary><p class="hv-text">${textHTML(row.answer)}</p></details>`).join("");
-    const [word] = MEET_STATUS[m.status] || MEET_STATUS.convocada;
+    const [word] = meetStatus(m);
     const sameOpen = meet.painted === m.id;
     meet.painted = m.id;
     repaint(meetScreen, `<div class="hv">
@@ -2049,24 +2152,30 @@ ${task.context}` : "";
         <ol class="hm-steps" aria-label="Avance de la reuni\xF3n">${steps}</ol>
         <p class="hm-muted hm-center">${esc(note)}</p>
         ${m.understanding ? `<article class="hv-ask"><p class="hm-kicker">Lo que entendimos</p><p class="hv-text">${textHTML(m.understanding)}</p></article>` : ""}
-        ${options ? `<p class="hm-h2">Opciones</p><div class="hm-options">${options}</div>` : ""}
+        ${options ? `<p class="hm-h2">Opciones</p><div class="hm-options">${options}</div>${meet.options.size ? continueHTML(m) : ""}` : ""}
         ${replies ? `<p class="hm-h2">Lo que trajo cada IA</p>${replies}` : ""}
         ${meet.note ? `<p class="hm-error" role="status">${esc(meet.note)}</p>` : ""}
       </div>
-      ${m.status === "elegida" ? '<footer class="hv-foot"><button type="button" class="hv-write hm-chat">Ir al chat</button></footer>' : ""}
+      ${m.status === "elegida" && !(detail.sessions || []).length ? '<footer class="hv-foot"><button type="button" class="hv-write hm-chat">Ir al chat</button></footer>' : ""}
     </div>`, sameOpen);
     bindMeetCommon();
     meetScreen.querySelectorAll("[data-option]").forEach((button) => {
       button.addEventListener("click", () => {
         const index = Number(button.dataset.option);
-        const table = ["Claude", ...m.agents];
-        const backers = table.filter((name) => (m.options[index]?.by || []).some((by) => sameName(by, name)));
-        meet.option = index;
-        meet.continuing = new Set(backers.length ? backers : ["Claude"]);
+        const mine = [...meet.continuing].sort().join() !== [...backersOf(m)].sort().join() && meet.options.size > 0;
+        if (meet.options.has(index)) meet.options.delete(index);
+        else meet.options.add(index);
+        if (!mine) meet.continuing = backersOf(m);
         meet.note = "";
         paintOpenMeeting();
+        if (!ns.options) api("/api/sessions/options").then((data) => {
+          ns.options = data;
+          if (meet.id === m.id) paintOpenMeeting();
+        }).catch(() => void 0);
       });
     });
+    meetScreen.querySelectorAll("[data-session]").forEach((button) => button.addEventListener("click", () => showSession(button.dataset.session)));
+    bindLeadPills(meetScreen, ns.options, paintOpenMeeting);
     meetScreen.querySelectorAll("[data-continue]").forEach((button) => {
       button.addEventListener("click", () => {
         const name = button.dataset.continue;
@@ -2076,23 +2185,23 @@ ${task.context}` : "";
       });
     });
     meetScreen.querySelector(".hm-cancel")?.addEventListener("click", () => {
-      meet.option = null;
+      meet.options = /* @__PURE__ */ new Set();
       paintOpenMeeting();
     });
     meetScreen.querySelector(".hm-confirm")?.addEventListener("click", async () => {
-      if (meet.option === null || !meet.continuing.size) return;
+      if (!meet.options.size || !meet.continuing.size) return;
       meet.busy = true;
       paintOpenMeeting();
       try {
         const data = await api(`/api/meetings/${encodeURIComponent(m.id)}/choose`, {
           method: "POST",
-          body: { option: meet.option, continuing: [...meet.continuing] }
+          body: { options: [...meet.options], continuing: [...meet.continuing], ...leadsClaude() ? leadBody(ns.options) : {} }
         });
-        meet.detail = { ...meet.detail, meeting: data.meeting };
-        meet.option = null;
-        meet.note = `Listo: se lo pas\xE9 a ${label(data.to)} en el chat.`;
+        meet.detail = { ...meet.detail, meeting: data.meeting, sessions: data.sessions };
+        meet.options = /* @__PURE__ */ new Set();
       } catch (error) {
         meet.note = error.message;
+        await refreshMeeting();
       }
       meet.busy = false;
       paintOpenMeeting();
@@ -2118,11 +2227,14 @@ ${task.context}` : "";
     if (state.current) {
       const task = tasks.find((row) => row.id === state.current);
       const act = (snapshot?.session_activity || []).find((row) => row.task_id === state.current);
-      if (task && task.updated_at !== state.detailAt || act && act.last_id !== state.lastMsg && !state.sending) refreshSession();
+      const moved = state.wake?.id === state.current && state.wake.state !== (act?.wake || "");
+      state.wake = { id: state.current, state: act?.wake || "" };
+      if (task && task.updated_at !== state.detailAt || act && act.last_id !== state.lastMsg && !state.sending || moved) refreshSession();
     }
     if (meet.mode === "open" && meet.id) {
       const row = (snapshot?.meetings || []).find((item) => item.id === meet.id);
-      const cards = tasks.filter((task) => row?.consulta_id && task.consulta_id === row.consulta_id);
+      const opened = new Set((row?.picks || []).map((pick) => pick.task_id));
+      const cards = tasks.filter((task) => row?.consulta_id && task.consulta_id === row.consulta_id || opened.has(task.id));
       const meetKey = `${row?.updated_at || ""}|${cards.map((task) => `${task.status}:${task.updated_at}`).join(",")}`;
       if (meetKey !== meet.key) {
         meet.key = meetKey;

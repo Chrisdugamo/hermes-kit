@@ -1,4 +1,5 @@
 import { currentBots, normalizeBotName } from "./bots.js";
+import { whenItAnswers } from "./despertar.js";
 import { BoardError } from "./errors.js";
 import { isDuetName, isManagerName, MANAGER_LABEL } from "./manager.js";
 import { ownerName, perfil, personal, untouchable } from "./perfil.js";
@@ -35,7 +36,7 @@ async function teamDirectory(store, dot) {
         platform: KIT_PLATFORM[bot.kit],
         ...describe(bot.name, bot.about || "Sin descripci\xF3n todav\xEDa."),
         consultas_only: consultasOnly(bot.name),
-        answers: "Cuando revisa Hermes: en su tarea programada, o cuando se lo ped\xEDs."
+        answers: ""
       };
     }
     const made = { codex: "Codex", claude: "Claude", gemini: "Gemini" }[bot.kind ?? ""];
@@ -46,7 +47,7 @@ async function teamDirectory(store, dot) {
       platform,
       ...describe(bot.name, own && bot.about ? bot.about : "Sin descripci\xF3n todav\xEDa."),
       consultas_only: own ? false : consultasOnly(bot.name),
-      answers: own ? `Al momento: lo despierta la Mac de ${ownerName()} cada 15 segundos, mientras est\xE1 despierta.` : "Al momento si tiene su propio aviso; si no, a trav\xE9s de la rutina de Elon Bot."
+      answers: own ? "" : "Al momento si tiene su propio aviso; si no, a trav\xE9s de la rutina de Elon Bot."
     };
   });
   if (dot) {
@@ -56,9 +57,10 @@ async function teamDirectory(store, dot) {
       ...describe(dot.name, perfil().dot.about || `El Dot de ${ownerName()} en ChatGPT.`),
       ...roles.get(keyOf(dot.name))?.does_not ? {} : { does_not: perfil().dot.not },
       consultas_only: false,
-      answers: perfil().dot.answers || "Cuando revisa Hermes."
+      answers: ""
     });
   }
+  for (const member of members) if (!member.answers) member.answers = await whenItAnswers(store.sql, member.agent);
   return members.sort((a, b) => a.platform.localeCompare(b.platform) || a.agent.localeCompare(b.agent, "es"));
 }
 async function setAgentRole(store, dot, input, now = /* @__PURE__ */ new Date()) {

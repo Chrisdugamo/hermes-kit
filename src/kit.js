@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { botsSyncedAt, cleanRoutines, currentBots, decorateBot, KIT_PLATFORMS, kitPicture, listKitAgents, normalizeBotName } from "./bots.js";
+import { botsSyncedAt, cleanRoutines, currentBots, decorateBot, KIT_PLATFORMS, kitPicture, listHermesAgents, listKitAgents, normalizeBotName } from "./bots.js";
+import { PROGRAM, wakerView } from "./despertar.js";
 import { loadDot } from "./dot.js";
 import { BoardError } from "./errors.js";
 import { ARQUETIPO_MAX } from "./ficha.js";
@@ -109,7 +110,9 @@ async function kitIdentity(store, platform, soy) {
   const wanted = normalizeBotName(soy ?? "");
   if (wanted && !(platform === "claude" && isManagerName(wanted))) {
     const short = (name) => normalizeBotName(name.split(/\s+-\s+/u)[0] ?? name);
-    const hit = mine.find((agent) => normalizeBotName(agent.name) === wanted) ?? mine.find((agent) => short(agent.name) === wanted);
+    const own = (await listHermesAgents(store.sql)).filter((agent) => PROGRAM[agent.program] === platform);
+    const all = [...mine, ...own];
+    const hit = all.find((agent) => normalizeBotName(agent.name) === wanted) ?? all.find((agent) => short(agent.name) === wanted);
     return hit ? { name: hit.name, manager: false } : null;
   }
   if (platform === "claude") return { name: MANAGER_LABEL, manager: true };
@@ -309,8 +312,8 @@ function newAgentMessage(platform, agent) {
     `Qu\xE9 hace: ${agent.about}`,
     ...agent.arquetipo ? [`C\xF3mo quiero que trabaje: ${agent.arquetipo}`] : [],
     `1. Llam\xE1 a introduce_team con dos agentes: vos primero, con main true y el nombre que ya us\xE1s en Hermes, y despu\xE9s \xAB${agent.name}\xBB, con ese nombre exacto y lo que hace.`,
-    `2. Desde ahora, cuando revises Hermes, revis\xE1 tambi\xE9n su bandeja: check_inbox con soy: \xAB${agent.name}\xBB. Lo que le pidan, hacelo como \xE9l y contestalo firmando con ese mismo soy.`,
-    "3. Si ten\xE9s una tarea programada que revisa Hermes, sumale el punto 2. Despu\xE9s contame en una l\xEDnea que ya est\xE1."
+    `2. Desde ahora, cuando te pida algo de Hermes para \xE9l, us\xE1 check_inbox con soy: \xAB${agent.name}\xBB. Hacelo como \xE9l y contestalo firmando con ese mismo soy.`,
+    "3. No crees tareas programadas para revisar Hermes. Contame en una l\xEDnea que ya est\xE1."
   ].join("\n");
   return { message, chat: INFO[platform].chat };
 }
@@ -323,9 +326,6 @@ function pasteMessage(platform) {
     `${INFO[platform].others} Cada agente va en la lista \xABagents\xBB, con su nombre exacto.`,
     "Escrib\xED en espa\xF1ol. No inventes nada: lo que no sepas, dejalo vac\xEDo. No incluyas contrase\xF1as, llaves ni tarjetas."
   ].join("\n");
-}
-function watchMessage() {
-  return "Cre\xE1 una tarea programada que corra cada hora: \xABUs\xE1 el conector Hermes: llam\xE1 a check_inbox y, si hay algo para vos, hacelo y contestalo ah\xED mismo. Si no hay nada, no me escribas\xBB.";
 }
 async function kitView(store, token, origin) {
   const agents = await listKitAgents(store.sql);
@@ -342,6 +342,7 @@ async function kitView(store, token, origin) {
   };
   return {
     owner: ownerSet(),
+    waker: await wakerView(store.sql),
     platforms: KIT_PLATFORMS.map((id) => {
       const row = rows.get(id);
       const info = INFO[id];
@@ -362,7 +363,6 @@ async function kitView(store, token, origin) {
         note: info.note,
         message: connectMessage(id),
         paste: pasteMessage(id),
-        watch: watchMessage(),
         last_seen: row?.last_seen_at ?? null,
         agents: [
           ...id === "claude" && row?.introduced_at ? [{ name: MANAGER_LABEL, about: "La cabeza del equipo.", main: true, platform: id, picture: null }] : [],

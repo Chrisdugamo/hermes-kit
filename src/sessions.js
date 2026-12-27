@@ -1,13 +1,18 @@
 import { normalizeBotName } from "./bots.js";
 import { chatFromOwner, withQuote } from "./chat-route.js";
 import { loadClaudeCloud } from "./claude-cloud.js";
-import { isDot, loadDot } from "./dot.js";
+import { loadWaker, wokenByWaker } from "./despertar.js";
+import { loadDot } from "./dot.js";
 import { BoardError } from "./errors.js";
+import { expedientesFor, filesHandedOver } from "./expediente.js";
+import { withoutFileLinks } from "./files.js";
 import { listFolders, placeTask } from "./folders.js";
 import { isManagerName, MANAGER_KEY, MANAGER_LABEL } from "./manager.js";
+import { meetingOfTask } from "./meeting-rows.js";
 import { findMember } from "./team.js";
 import { findHermesAgent, notifyAgent } from "./agent-notify.js";
 import { ownerName, perfil } from "./perfil.js";
+import { wakesOf, wakeState } from "./wake-rows.js";
 const SESSION_TEXT_MAX = 4e3;
 const MODELS = [
   { id: "claude-opus-5-6", label: "Opus 5.6" },
@@ -40,7 +45,15 @@ async function pendingWorkdirs(sql) {
   return (await storedWorkdirs(sql)).filter((row) => !row.made_at).map((row) => row.name);
 }
 async function workdirOptions(store, env = process.env) {
-  return { ...sessionOptions(env), workdirs: await allWorkdirs(store.sql, env), pending: await pendingWorkdirs(store.sql) };
+  const base = sessionOptions(env);
+  const woken = !base.cloud && await wokenByWaker(store.sql, MANAGER_LABEL, env);
+  return {
+    ...base,
+    cloud: base.cloud || woken,
+    waker: woken ? (await loadWaker(store.sql, env))?.name ?? null : null,
+    workdirs: await allWorkdirs(store.sql, env),
+    pending: await pendingWorkdirs(store.sql)
+  };
 }
 async function addWorkdir(store, raw, now = /* @__PURE__ */ new Date()) {
   const name = String(raw ?? "").replace(/\s+/gu, " ").trim();
@@ -121,9 +134,10 @@ async function createSession(store, input, now = /* @__PURE__ */ new Date()) {
     const asked = typeof input.workdir === "string" ? input.workdir.trim() : "";
     if (asked && !dirs.includes(asked)) throw new BoardError("invalid_input", `\xAB${asked}\xBB no est\xE1 entre las carpetas de trabajo.`);
     workdir = asked || dirs[0] || null;
-    place = input.place === "web" ? "web" : "local";
-    if (place === "web" && !loadClaudeCloud()) {
-      throw new BoardError("invalid_input", "Claude en la nube todav\xEDa no est\xE1 activado: eleg\xED Local.");
+    const outside = loadClaudeCloud() !== null || await wokenByWaker(store.sql, MANAGER_LABEL);
+    place = input.place === "web" || input.place === "local" ? input.place : outside ? "web" : "local";
+    if (place === "web" && !outside) {
+      throw new BoardError("invalid_input", "Todav\xEDa nadie puede abrir a Claude afuera de tu Mac: eleg\xED Local.");
     }
   }
   const folderId = typeof input.folder_id === "string" && input.folder_id.trim() ? input.folder_id.trim() : null;
@@ -160,7 +174,7 @@ async function createSession(store, input, now = /* @__PURE__ */ new Date()) {
   } else if (byMac) {
     const sent = await chatFromOwner(store, { to: lead, taskId: task.id, text });
     await store.sql.run("UPDATE session_settings SET first_message_id = ? WHERE task_id = ?", [sent.message.id, task.id]);
-  } else if (!isDot(lead)) {
+  } else {
     await notifyAgent(store, {
       type: "task",
       from: `${ownerName()}`,
@@ -186,7 +200,29 @@ async function sessionDetail(store, taskId) {
   const detail = await store.getTask(String(taskId ?? "").trim());
   const settings = await readSettings(store, detail.task.id);
   const messages = (await store.listChat({ sessions: detail.task.id, limit: 100 })).filter((message) => message.id !== settings?.first_message_id);
-  return { ...detail, messages, settings };
+  const first = `chat:${settings?.first_message_id ?? ""}`;
+  const card = `task:${detail.task.id}`;
+  const wakes = await wakesOf(store.sql, [first, card]);
+  const woken = wakes.get(first) ?? wakes.get(card);
+  const expediente = (await expedientesFor(store.sql, [detail.task])).get(detail.task.id) ?? null;
+  const updates = [];
+  for (const update of detail.updates) {
+    const files = [];
+    for (const id of filesHandedOver(update)) {
+      const meta = await store.attachmentMeta(id);
+      if (meta) files.push({ id, name: meta.name, mime: meta.mime, url: meta.url });
+    }
+    updates.push(files.length === 0 ? update : { ...update, message: withoutFileLinks(update.message, new Set(files.map((file) => file.id))), files });
+  }
+  return {
+    ...detail,
+    updates,
+    messages,
+    settings,
+    expediente,
+    meeting: await meetingOfTask(store.sql, detail.task.id),
+    opening: woken ? { agent: woken.agent, wake: { state: wakeState(woken), by: woken.waker } } : null
+  };
 }
 async function sessionMessage(store, taskId, input) {
   const detail = await store.getTask(String(taskId ?? "").trim());

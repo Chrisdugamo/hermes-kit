@@ -312,6 +312,26 @@ CREATE TABLE IF NOT EXISTS session_settings (
   first_message_id INTEGER,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS task_reviews (
+  task_id TEXT PRIMARY KEY,
+  reviewer TEXT NOT NULL,
+  state TEXT NOT NULL,
+  note TEXT,
+  at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wakes (
+  id TEXT PRIMARY KEY,
+  agent_key TEXT NOT NULL,
+  agent TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  waker TEXT NOT NULL,
+  sent_at TEXT NOT NULL,
+  seen_at TEXT,
+  failed_at TEXT,
+  note TEXT
+);
+CREATE INDEX IF NOT EXISTS wakes_agent ON wakes (agent_key, sent_at);
+CREATE INDEX IF NOT EXISTS wakes_subject ON wakes (subject);
 CREATE TABLE IF NOT EXISTS meetings (
   id TEXT PRIMARY KEY,
   topic TEXT NOT NULL,
@@ -323,6 +343,7 @@ CREATE TABLE IF NOT EXISTS meetings (
   recommended INTEGER,
   chosen INTEGER,
   continuing TEXT NOT NULL DEFAULT '[]',
+  picks TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -364,6 +385,10 @@ function ensureSqliteV4(db) {
   }
   if (!taskCols.some((col) => col.name === "consulta_id")) {
     db.exec("ALTER TABLE tasks ADD COLUMN consulta_id TEXT");
+  }
+  const meetingCols = db.prepare("PRAGMA table_info(meetings)").all();
+  if (!meetingCols.some((col) => col.name === "picks")) {
+    db.exec("ALTER TABLE meetings ADD COLUMN picks TEXT NOT NULL DEFAULT '[]'");
   }
   db.pragma("user_version = 4");
 }
@@ -621,6 +646,26 @@ CREATE TABLE IF NOT EXISTS session_settings (
   first_message_id integer,
   created_at text not null
 );
+CREATE TABLE IF NOT EXISTS task_reviews (
+  task_id text primary key,
+  reviewer text not null,
+  state text not null,
+  note text,
+  at text not null
+);
+CREATE TABLE IF NOT EXISTS wakes (
+  id text primary key,
+  agent_key text not null,
+  agent text not null,
+  subject text not null,
+  waker text not null,
+  sent_at text not null,
+  seen_at text,
+  failed_at text,
+  note text
+);
+CREATE INDEX IF NOT EXISTS wakes_agent ON wakes (agent_key, sent_at);
+CREATE INDEX IF NOT EXISTS wakes_subject ON wakes (subject);
 CREATE TABLE IF NOT EXISTS meetings (
   id text primary key,
   topic text not null,
@@ -632,6 +677,7 @@ CREATE TABLE IF NOT EXISTS meetings (
   recommended integer,
   chosen integer,
   continuing text not null default '[]',
+  picks text not null default '[]',
   created_at text not null,
   updated_at text not null
 );
@@ -658,6 +704,7 @@ async function migratePostgres(sql) {
   await sql.run("ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS quote text");
   await sql.run("ALTER TABLE bots ADD COLUMN IF NOT EXISTS about text");
   await sql.run("ALTER TABLE bots ADD COLUMN IF NOT EXISTS routines text");
+  await sql.run("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS picks text not null default '[]'");
 }
 async function openPostgres(connectionString) {
   const { Pool, neonConfig } = await import("@neondatabase/serverless");

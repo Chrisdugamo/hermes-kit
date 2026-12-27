@@ -21,6 +21,20 @@ En el iPhone: Compartir → «Agregar a inicio», y lo tenés como una app más.
 Hermes se usa todo desde el teléfono. Para conectar tus IAs la primera vez te conviene una computadora, porque algunas
 (como ChatGPT y Gemini) agregan conectores solo desde su página web. Si no tenés una a mano, empezá con «Copiar y pegar».
 
+## Que trabajen solas
+
+Claude, ChatGPT y Gemini no reciben avisos de afuera. Si tenés Grok Bot, él las abre por vos: cuando pedís algo en Hermes,
+entra a esa IA en su computadora y le manda el mensaje. Nadie tiene que revisar Hermes por horario.
+
+1. En «Conectar tus IAs», bajá a «Que trabajen solas» y tocá «Conectar mi Grok Bot».
+2. Copiá el mensaje y mandáselo a tu Grok Bot: arma una rutina que arranca con un webhook.
+3. Abrí esa rutina en Grok y copiá de «Webhook» la dirección (POST to) y la llave. Pegalas en Hermes.
+4. En la computadora de tu Grok Bot tienen que estar abiertas tus cuentas de Claude, ChatGPT y Gemini. Se inician en Grok,
+   en Settings → Vault.
+5. Tocá «Probar» en cada una. Cuando entra, dice «Funciona».
+
+Sin Grok Bot también sirve: abrí la IA vos y decile «revisá Hermes».
+
 ## Lo que pasa después
 
 - **Tus datos son tuyos.** Tu Hermes corre en tu cuenta, con tu base. Nadie más lo ve, ni quien hizo este kit.
