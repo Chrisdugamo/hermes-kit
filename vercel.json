@@ -1,0 +1,11 @@
+{
+  "rewrites": [
+    { "source": "/((?!api/handler$).*)", "destination": "/api/handler" }
+  ],
+  "functions": {
+    "api/handler.js": {
+      "includeFiles": "{public/**,bots.json,perfil.json,version.json,src/dashboard/**}",
+      "maxDuration": 30
+    }
+  }
+}

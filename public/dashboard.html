@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hermes</title>
+    <meta name="theme-color" content="#000000" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Hermes" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/hermes-180.png?v=72c7ed34" />
+    <link rel="icon" href="/icons/hermes-192.png?v=72c7ed34" />
+    <link rel="stylesheet" href="/avatars.css?v=72c7ed34" />
+    <link rel="stylesheet" href="/dashboard.css?v=72c7ed34" />
+    <link rel="stylesheet" href="/hermes.css?v=72c7ed34" />
+    <style>
+      /* Pantalla de carga: solo al abrir Hermes, mientras carga el tablero y las figuras. */
+      #hermes-splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: #000; transition: opacity 360ms ease; }
+      #hermes-splash.gone { opacity: 0; pointer-events: none; }
+      #hermes-splash .splash-logo { overflow: visible; animation: splash-body 1.3s cubic-bezier(.45, 0, .55, 1) infinite; }
+      #hermes-splash .splash-wing { transform-box: view-box; animation: 1.3s cubic-bezier(.4, 0, .5, 1) infinite; }
+      #hermes-splash .splash-left { transform-origin: 34px 30px; animation-name: splash-left; }
+      #hermes-splash .splash-right { transform-origin: 86px 30px; animation-name: splash-right; }
+      /* A real wingbeat (Owner, 26 Dec 2026): from below the shoulder to well above it, and the body rises as they come down. */
+      @keyframes splash-left { 0%, 100% { transform: rotate(-16deg); } 48% { transform: rotate(24deg); } }
+      @keyframes splash-right { 0%, 100% { transform: rotate(16deg); } 48% { transform: rotate(-24deg); } }
+      @keyframes splash-body { 0%, 100% { transform: translateY(-3px); } 48% { transform: translateY(3px); } }
+      @media (prefers-reduced-motion: reduce) { #hermes-splash .splash-wing, #hermes-splash .splash-logo { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <div id="hermes-splash" role="status" aria-label="Cargando Hermes"><svg class="splash-logo" width="84" height="70" viewBox="0 0 120 100" aria-hidden="true"><defs><mask id="splash-cut" maskUnits="userSpaceOnUse" x="-10" y="-10" width="140" height="120"><rect x="-10" y="-10" width="140" height="120" fill="#fff"/><path d="M33 46Q60 20 87 46Q60 72 33 46Z" fill="#000"/></mask><mask id="splash-moon" maskUnits="userSpaceOnUse" x="40" y="26" width="40" height="40"><rect x="40" y="26" width="40" height="40" fill="#fff"/><circle cx="65.6" cy="41.4" r="8.6" fill="#000"/></mask></defs><g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><g mask="url(#splash-cut)"><path d="M30 20H90L60 86Z" stroke-width="7.4" stroke-linejoin="miter"/></g><g class="splash-wing splash-left"><path d="M31 22 C25 11 13 3.5 3 4.5 Q0.5 10.5 5.5 14.5 Q4.5 21 11 23.5 Q12.5 29.5 19.5 30.5 Q26 34.5 35.3 33.3" stroke-width="5.4"/><path d="M8 19 Q20 20 32.4 27" stroke-width="4"/></g><g class="splash-wing splash-right"><path d="M89 22 C95 11 107 3.5 117 4.5 Q119.5 10.5 114.5 14.5 Q115.5 21 109 23.5 Q107.5 29.5 100.5 30.5 Q94 34.5 84.7 33.3" stroke-width="5.4"/><path d="M112 19 Q100 20 87.6 27" stroke-width="4"/></g><path d="M33 46Q60 20 87 46Q60 72 33 46Z" stroke-width="6.6"/></g><circle cx="59.6" cy="46.4" r="11.4" fill="#fff" mask="url(#splash-moon)"/></svg></div>
+    <script>
+      // Si algo falla al cargar, la pantalla de carga no se queda para siempre.
+      window.hermesSplashAt = performance.now();
+      setTimeout(function () { var s = document.getElementById('hermes-splash'); if (s) s.remove(); }, 10000);
+    </script>
+    <section class="screen stage-screen"><div class="app" id="stage-app"></div></section>
+    <section class="screen chat-screen"></section>
+    <dialog id="push-dialog" aria-labelledby="push-title">
+      <form method="dialog" class="push-card">
+        <span class="push-grab" aria-hidden="true"></span>
+        <span class="push-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5a6 6 0 0 1 12 0c0 4.2 1.6 5.6 2 6.5H4c.4-.9 2-2.3 2-6.5z"/><path d="M10 19.5a2.2 2.2 0 0 0 4 0"/></svg>
+        </span>
+        <h2 id="push-title">Avisos</h2>
+        <p class="push-text" id="push-text">Recibí un aviso en este dispositivo cuando una tarea queda lista o un agente te escribe.</p>
+        <p class="push-note" id="push-note" hidden></p>
+        <button class="push-primary" id="push-btn" type="button">Activar avisos</button>
+        <button class="push-secondary" id="push-close" type="submit">Ahora no</button>
+      </form>
+    </dialog>
+    <dialog id="faceid-dialog" aria-labelledby="faceid-title">
+      <form method="dialog" class="push-card">
+        <span class="push-grab" aria-hidden="true"></span>
+        <span class="push-icon" aria-hidden="true">
+          <svg width="30" height="30" viewBox="0 0 72 72" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V12a8 8 0 0 1 8-8h8M52 4h8a8 8 0 0 1 8 8v8M68 52v8a8 8 0 0 1-8 8h-8M20 68h-8a8 8 0 0 1-8-8v-8"/><path d="M24 26v5M48 26v5M36 26v14h-3M26 48c6 5 14 5 20 0"/></svg>
+        </span>
+        <h2 id="faceid-title">Face ID</h2>
+        <p class="push-text" id="faceid-text"></p>
+        <p class="push-note" id="faceid-note" hidden></p>
+        <button class="push-primary" id="faceid-btn" type="button">Activar Face ID</button>
+        <button class="push-secondary" id="faceid-close" type="submit">Ahora no</button>
+      </form>
+    </dialog>
+    <script src="/faceid.js?v=72c7ed34"></script>
+    <script src="/dashboard.js?v=72c7ed34"></script>
+    <script src="/hermes.js?v=72c7ed34"></script>
+    <script type="module">
+      import * as avatars from '/avatars.js?v=72c7ed34';
+      window.talkAvatars = avatars;
+      window.dispatchEvent(new Event('avatars-ready'));
+    </script>
+  </body>
+</html>

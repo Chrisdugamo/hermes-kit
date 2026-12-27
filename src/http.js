@@ -1,0 +1,1044 @@
+import { timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { clearBotCache, currentBots, replaceBots } from "./bots.js";
+import { chatFromOwner } from "./chat-route.js";
+import { createDotServer, dotRoute, loadDot, uploadKey, uploadRoute, withDot } from "./dot.js";
+import { CLAUDE_DOOR, claudeRoute, createDuetServer, DUET_DOOR, duetRoute, loadClaudeDoor, loadDuet } from "./duet.js";
+import { firstFormFile, mustBeKnownFile, tidyFileName, UPLOAD_MAX_BYTES } from "./files.js";
+import { BoardError } from "./errors.js";
+import { agentCard, setArquetipo } from "./ficha.js";
+import { createFolder, deleteFolder, listFolders, placeTask, renameFolder } from "./folders.js";
+import { callMeeting, chooseMeetingOption, meetingDetail, meetingSeats } from "./meetings.js";
+import { addWorkdir, createSession, finishSession, quoteFrom, sessionDetail, sessionMessage, workdirOptions } from "./sessions.js";
+import {
+  addOptions,
+  addVerify,
+  CHALLENGE_COOKIE,
+  enterOptions,
+  enterVerify,
+  faceIdOn,
+  faceIdSite,
+  faceIdStatus,
+  hasPass,
+  SESSION_COOKIE
+} from "./faceid.js";
+import { notifyAll, rememberHome, vapidKeys } from "./push.js";
+import { createMcpServer } from "./server.js";
+import { agentOptions, createAgent, removeAgent } from "./agents.js";
+import { requestRoutineChange } from "./routines.js";
+import { kitDoor, kitDoorOpens, kitIdentity, kitRoute, kitSeen, kitUploads, kitView, nameOwner, openConnection, pasteTeam, platformLabel, readPicture, registerIntroduce, setPicture } from "./kit.js";
+import { newsFor } from "./news.js";
+import { loadOwner, ownerSet, perfil, personalize } from "./perfil.js";
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const PUBLIC_DIR = join(ROOT, "public");
+const AVATAR_DIR = join(ROOT, "src", "dashboard");
+function panelVersion() {
+  try {
+    const html = readFileSync(join(PUBLIC_DIR, "dashboard.html"), "utf8");
+    return /dashboard\.js\?v=([0-9a-z]+)/i.exec(html)?.[1] ?? "";
+  } catch {
+    return "";
+  }
+}
+const PANEL_VERSION = panelVersion();
+const TOKEN_COOKIE = "talk_ai_token";
+function startHttpServer(options) {
+  if (options.token.length < 16) {
+    return Promise.reject(new Error("BRIDGE_HTTP_TOKEN must be at least 16 characters"));
+  }
+  const host = options.host ?? "127.0.0.1";
+  const port = options.port ?? 8787;
+  const clients = /* @__PURE__ */ new Set();
+  let revision = "";
+  const poll = setInterval(() => {
+    void options.store.boardRevision().then((next) => {
+      if (next === revision || clients.size === 0) {
+        revision = next;
+        return;
+      }
+      revision = next;
+      writeSse(clients, options.store);
+    });
+  }, 400);
+  poll.unref?.();
+  const server = createServer((req, res) => {
+    void handleRequest(req, res, options.store, options.token, clients).catch((error) => {
+      console.error("[bridge-mcp] http request failed", error);
+      if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+    });
+  });
+  return new Promise((resolve, reject) => {
+    const onError = (error) => reject(error);
+    server.on("error", onError);
+    server.listen(port, host, () => {
+      server.off("error", onError);
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        reject(new Error("HTTP server did not bind a TCP port"));
+        return;
+      }
+      const advertisedHost = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
+      resolve({
+        url: `http://${advertisedHost}:${address.port}`,
+        port: address.port,
+        close: () => new Promise((closeResolve, closeReject) => {
+          clearInterval(poll);
+          for (const client of clients) client.end();
+          clients.clear();
+          server.close((error) => error ? closeReject(error) : closeResolve());
+        })
+      });
+    });
+  });
+}
+async function handleRequest(req, res, store, token, clients) {
+  const url = new URL(req.url ?? "/", "http://127.0.0.1");
+  if (req.method === "GET" && url.pathname === "/health") {
+    sendJson(res, 200, { ok: true, service: "talk-ai" });
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/dashboard.css") {
+    sendFile(res, "dashboard.css", "text/css; charset=utf-8");
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/dashboard.js") {
+    sendFile(res, "dashboard.js", "text/javascript; charset=utf-8");
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/hermes.js") {
+    sendFile(res, "hermes.js", "text/javascript; charset=utf-8");
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/hermes.css") {
+    sendFile(res, "hermes.css", "text/css; charset=utf-8");
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/avatars.js") {
+    sendAbs(res, join(AVATAR_DIR, "avatars.js"), "text/javascript; charset=utf-8");
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/avatars.css") {
+    sendAbs(res, join(AVATAR_DIR, "avatars.css"), "text/css; charset=utf-8");
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/faceid.js") {
+    sendFile(res, "faceid.js", "text/javascript; charset=utf-8");
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/sw.js") {
+    sendFile(res, "sw.js", "text/javascript; charset=utf-8");
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/manifest.webmanifest") {
+    sendFile(res, "manifest.webmanifest", "application/manifest+json; charset=utf-8");
+    return;
+  }
+  if (req.method === "GET" && url.pathname.startsWith("/fonts/")) {
+    const name = url.pathname.slice("/fonts/".length);
+    if (!/^[\w.-]+$/.test(name)) {
+      sendJson(res, 404, { error: "not_found" });
+      return;
+    }
+    try {
+      sendFile(res, join("fonts", name), name.endsWith(".txt") ? "text/plain; charset=utf-8" : "font/woff2");
+    } catch {
+      sendJson(res, 404, { error: "not_found" });
+    }
+    return;
+  }
+  if (req.method === "GET" && url.pathname.startsWith("/icons/")) {
+    const name = url.pathname.slice("/icons/".length);
+    if (!/^[\w.-]+$/.test(name)) {
+      sendJson(res, 404, { error: "not_found" });
+      return;
+    }
+    try {
+      sendFile(res, join("icons", name), "image/png");
+    } catch {
+      sendJson(res, 404, { error: "not_found" });
+    }
+    return;
+  }
+  if (req.method === "GET" && (url.pathname === "/apple-touch-icon.png" || url.pathname === "/apple-touch-icon-precomposed.png")) {
+    sendFile(res, join("icons", "hermes-180.png"), "image/png");
+    return;
+  }
+  await loadOwner(store.sql);
+  if (req.method === "GET" && url.pathname === "/dashboard") {
+    await serveDashboard(req, res, url, store, token);
+    return;
+  }
+  if (url.pathname === "/api/board" || url.pathname === "/events" || url.pathname === "/api/bots" || url.pathname === "/api/bots/sync" || url.pathname === "/api/chat" || url.pathname === "/api/chat/upload" || url.pathname.startsWith("/api/chat/files/") || url.pathname === "/api/push/vapid" || url.pathname === "/api/push/subscribe" || url.pathname === "/api/push/status" || url.pathname === "/api/push/test" || url.pathname.startsWith("/api/faceid/") || url.pathname === "/api/folders" || url.pathname.startsWith("/api/folders/") || url.pathname.startsWith("/api/tasks/") || url.pathname === "/api/agents" || url.pathname === "/api/agents/options" || url.pathname === "/api/agents/remove" || url.pathname === "/api/agents/routine" || url.pathname === "/api/agents/card" || url.pathname === "/api/agents/arquetipo" || url.pathname === "/api/kit" || url.pathname.startsWith("/api/kit/") || url.pathname === "/api/meetings" || url.pathname.startsWith("/api/meetings/") || url.pathname === "/api/sessions" || url.pathname.startsWith("/api/sessions/")) {
+    if (!requestAuthorized(req, url, token)) {
+      unauthorized(res);
+      return;
+    }
+    if (url.pathname.startsWith("/api/faceid/")) {
+      await serveFaceId(req, res, url, store);
+      return;
+    }
+    if (!await panelOpen(req, store, token)) {
+      sendJson(res, 401, { error: "faceid_required", message: "Entr\xE1 con Face ID." });
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/board") {
+      const rev = await store.boardRevision();
+      if (url.searchParams.get("rev") === rev) {
+        sendJson(res, 200, { unchanged: true, rev, panel: PANEL_VERSION, now: (/* @__PURE__ */ new Date()).toISOString() });
+        return;
+      }
+      sendJson(res, 200, { ...await store.boardSnapshot(), rev, panel: PANEL_VERSION });
+      return;
+    }
+    if (url.pathname === "/api/kit" || url.pathname.startsWith("/api/kit/")) {
+      await serveKit(req, res, url, store, token);
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/bots") {
+      sendJson(res, 200, { bots: withDot(await currentBots(storeSql(store))), owner: ownerSet(), chat: perfil().chat });
+      return;
+    }
+    if (req.method === "POST" && url.pathname === "/api/bots/sync") {
+      const body = await readBody(req);
+      const bots = parseBotSync(body);
+      clearBotCache();
+      const saved = await replaceBots(storeSql(store), bots);
+      sendJson(res, 200, { bots: saved });
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/events") {
+      await serveEvents(req, res, store, clients);
+      return;
+    }
+    if (url.pathname === "/api/chat") {
+      await serveChat(req, res, store);
+      return;
+    }
+    if (url.pathname === "/api/chat/upload") {
+      await serveChatUpload(req, res, url, store);
+      return;
+    }
+    if (url.pathname.startsWith("/api/chat/files/")) {
+      if (req.method !== "GET") {
+        sendJson(res, 405, { error: "method_not_allowed" });
+        return;
+      }
+      await serveAttachment(res, store, decodeURIComponent(url.pathname.slice("/api/chat/files/".length)));
+      return;
+    }
+    if (url.pathname === "/api/push/vapid" && req.method === "GET") {
+      sendJson(res, 200, { publicKey: (await vapidKeys(store.sql)).publicKey });
+      return;
+    }
+    if (url.pathname === "/api/push/status" && req.method === "GET") {
+      sendJson(res, 200, { configured: true, devices: (await store.listPush()).length });
+      return;
+    }
+    if (url.pathname === "/api/push/test" && req.method === "POST") {
+      sendJson(res, 200, await notifyAll(store, "Aviso de prueba: los avisos de Hermes ya llegan a este dispositivo."));
+      return;
+    }
+    if (url.pathname === "/api/push/subscribe" && req.method === "POST") {
+      await rememberHome(store.sql, publicOrigin(req));
+      await servePushSubscribe(req, res, store);
+      return;
+    }
+    if (url.pathname === "/api/folders" || url.pathname.startsWith("/api/folders/")) {
+      await serveFolders(req, res, url, store);
+      return;
+    }
+    if (url.pathname.startsWith("/api/tasks/") && req.method === "GET") {
+      await servePanelRead(res, () => store.getTask(decodeURIComponent(url.pathname.slice("/api/tasks/".length))));
+      return;
+    }
+    if (url.pathname === "/api/agents/options" && req.method === "GET") {
+      sendJson(res, 200, await agentOptions(store));
+      return;
+    }
+    if (url.pathname === "/api/agents" && req.method === "POST") {
+      const body = await readBody(req, 2e4);
+      await servePanelRead(res, () => createAgent(store, body ?? {}));
+      return;
+    }
+    if (url.pathname === "/api/agents/remove" && req.method === "POST") {
+      const body = await readBody(req, 4e3);
+      await servePanelRead(res, () => removeAgent(store, body?.name));
+      return;
+    }
+    if (url.pathname === "/api/agents/routine" && req.method === "POST") {
+      const body = await readBody(req, 4e3);
+      await servePanelRead(res, async () => {
+        const asked = await requestRoutineChange(store, body ?? {});
+        return { ...asked, card: await agentCard(store, String(body?.name ?? "")) };
+      });
+      return;
+    }
+    if (url.pathname === "/api/agents/card" && req.method === "GET") {
+      await servePanelRead(res, () => agentCard(store, url.searchParams.get("name") ?? ""));
+      return;
+    }
+    if (url.pathname === "/api/meetings" || url.pathname.startsWith("/api/meetings/")) {
+      await serveMeetings(req, res, url, store);
+      return;
+    }
+    if (url.pathname === "/api/sessions" || url.pathname.startsWith("/api/sessions/")) {
+      await serveSessions(req, res, url, store);
+      return;
+    }
+    if (url.pathname === "/api/agents/arquetipo" && req.method === "PUT") {
+      const body = await readBody(req, 2e4);
+      await servePanelRead(res, () => setArquetipo(store, String(body?.name ?? ""), body?.text));
+      return;
+    }
+    sendJson(res, 405, { error: "method_not_allowed" });
+    return;
+  }
+  const dotHit = dotRoute(url.pathname);
+  if (dotHit) {
+    const dot = loadDot();
+    if (!dot || !safeEqual(dotHit.secret, dot.secret)) {
+      sendJson(res, 404, { error: "not_found" });
+      return;
+    }
+    await serveMcp(req, res, createDotServer(store, dot, publicOrigin(req)));
+    return;
+  }
+  const fileHit = /^\/(dot|duet|claude)\/([A-Za-z0-9_-]{16,200})\/files\/([a-f0-9]{24})$/u.exec(url.pathname);
+  if (fileHit) {
+    const secret = fileHit[1] === "dot" ? loadDot()?.secret : fileHit[1] === "claude" ? loadClaudeDoor()?.secret : loadDuet()?.secret;
+    if (!secret || !safeEqual(fileHit[2] ?? "", secret) || req.method !== "GET") {
+      sendJson(res, 404, { error: "not_found" });
+      return;
+    }
+    await serveAttachment(res, store, fileHit[3] ?? "");
+    return;
+  }
+  const duetHit = duetRoute(url.pathname);
+  if (duetHit) {
+    const duet = loadDuet();
+    if (!duet || !safeEqual(duetHit.secret, duet.secret)) {
+      sendJson(res, 404, { error: "not_found" });
+      return;
+    }
+    await serveMcp(req, res, createDuetServer(store, `${publicOrigin(req)}/duet/${duet.secret}/files/`, DUET_DOOR));
+    return;
+  }
+  const claudeHit = claudeRoute(url.pathname);
+  if (claudeHit) {
+    const door = loadClaudeDoor();
+    if (!door || !safeEqual(claudeHit.secret, door.secret)) {
+      sendJson(res, 404, { error: "not_found" });
+      return;
+    }
+    await serveMcp(req, res, createDuetServer(store, `${publicOrigin(req)}/claude/${door.secret}/files/`, CLAUDE_DOOR));
+    return;
+  }
+  const kitHit = kitRoute(url.pathname);
+  if (kitHit) {
+    await serveKitDoor(req, res, store, token, kitHit);
+    return;
+  }
+  const uploadHit = uploadRoute(url.pathname);
+  if (uploadHit) {
+    const own = loadDot();
+    const doors = [...own ? [own] : [], ...await kitUploads(store, token)];
+    if (!doors.some((dot) => safeEqual(uploadHit.key, uploadKey(dot)))) {
+      sendJson(res, 404, { error: "not_found" });
+      return;
+    }
+    await serveDotUpload(req, res, url, store, publicOrigin(req));
+    return;
+  }
+  if (url.pathname !== "/mcp") {
+    sendJson(res, 404, { error: "not_found" });
+    return;
+  }
+  if (!bearerMatches(req.headers.authorization, token)) {
+    sendJson(res, 401, { error: "unauthorized" }, { "www-authenticate": 'Bearer realm="bridge-mcp"' });
+    return;
+  }
+  await serveMcp(req, res, createMcpServer(store));
+}
+async function serveKitDoor(req, res, store, token, hit) {
+  if (!await kitDoorOpens(store, token, hit.platform, hit.secret)) {
+    sendJson(res, 404, { error: "not_found" });
+    return;
+  }
+  if (hit.file) {
+    if (req.method === "GET") await serveAttachment(res, store, hit.file);
+    else sendJson(res, 405, { error: "method_not_allowed" });
+    return;
+  }
+  const body = req.method === "POST" ? await readBody(req, 6e6) : void 0;
+  if (req.method === "POST") await kitSeen(store, hit.platform);
+  const call = body;
+  const args = call?.method === "tools/call" ? call.params?.arguments : void 0;
+  const soy = typeof args?.soy === "string" ? args.soy : void 0;
+  if (args) delete args.soy;
+  const who = await kitIdentity(store, hit.platform, soy);
+  if (!who) {
+    sendJson(res, 200, { jsonrpc: "2.0", id: call?.id ?? null, result: { isError: true, content: [{ type: "text", text: `No conozco a \xAB${soy}\xBB. Presentate primero con introduce_team.` }] } });
+    return;
+  }
+  const origin = publicOrigin(req);
+  const mcp = who.manager ? createDuetServer(store, `${origin}/ia/${hit.platform}/${hit.secret}/files/`, CLAUDE_DOOR) : createDotServer(store, kitDoor(token, hit.platform, hit.secret, who.name), origin);
+  registerIntroduce(mcp, store, hit.platform);
+  const label = platformLabel(hit.platform);
+  await serveMcp(req, res, mcp, { body, whoAmI: `Only for an agent of ${label} other than "${who.name}": its own exact name, as it was introduced with introduce_team. Leave it out when you are "${who.name}".` });
+}
+async function serveKit(req, res, url, store, token) {
+  const rest = url.pathname.slice("/api/kit".length);
+  const view = () => kitView(store, token, publicOrigin(req));
+  if (req.method === "GET" && rest === "") {
+    sendJson(res, 200, await view());
+    return;
+  }
+  if (req.method === "GET" && rest === "/version") {
+    sendJson(res, 200, await newsFor(store.sql));
+    return;
+  }
+  if (req.method === "GET" && rest === "/foto") {
+    const picture = await readPicture(store, url.searchParams.get("agente") ?? "");
+    if (!picture) {
+      sendJson(res, 404, { error: "not_found" });
+      return;
+    }
+    res.writeHead(200, { "content-type": picture.mime, "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" });
+    res.end(picture.bytes);
+    return;
+  }
+  if (req.method === "POST" || req.method === "PUT") {
+    const body = await readBody(req, 6e5) ?? {};
+    if (rest === "/owner") {
+      await servePanelRead(res, async () => (await nameOwner(store, body.name), view()));
+      return;
+    }
+    if (rest === "/open") {
+      await servePanelRead(res, async () => (await openConnection(store, body.platform, body.renew === true), view()));
+      return;
+    }
+    if (rest === "/paste") {
+      await servePanelRead(res, async () => ({ done: await pasteTeam(store, body.platform, body.text), view: await view() }));
+      return;
+    }
+    if (rest === "/foto") {
+      await servePanelRead(res, async () => (await setPicture(store, body.name, body.image), view()));
+      return;
+    }
+  }
+  sendJson(res, 404, { error: "not_found" });
+}
+async function serveMcp(req, res, mcp, options = {}) {
+  personalize(mcp, { whoAmI: options.whoAmI });
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: void 0,
+    enableJsonResponse: true
+  });
+  try {
+    await mcp.connect(transport);
+    await transport.handleRequest(req, res, options.body);
+  } finally {
+    await transport.close().catch(() => void 0);
+    await mcp.close().catch(() => void 0);
+  }
+}
+function publicOrigin(req) {
+  const first = (value) => (Array.isArray(value) ? value[0] : value)?.split(",")[0]?.trim();
+  const host = first(req.headers["x-forwarded-host"]) ?? first(req.headers.host) ?? "127.0.0.1";
+  const local = host.startsWith("127.0.0.1") || host.startsWith("localhost");
+  return `${first(req.headers["x-forwarded-proto"]) ?? (local ? "http" : "https")}://${host}`;
+}
+function readRaw(req, max) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size <= max) chunks.push(chunk);
+      else chunks.length = 0;
+    });
+    req.on("end", () => {
+      if (size > max) reject(new BoardError("invalid_input", "El archivo pesa m\xE1s de 4 MB. Guardalo como JPG o m\xE1s peque\xF1o."));
+      else resolve(Buffer.concat(chunks));
+    });
+    req.on("error", reject);
+  });
+}
+async function serveDotUpload(req, res, url, store, origin) {
+  const page = (inner, status = 200) => {
+    res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+    res.end(`<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Hermes \xB7 Subir archivo</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; background: #000000; color: #f5f5f5; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif; }
+      main { max-width: 440px; margin: 0 auto; padding: 56px 24px; }
+      h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.03em; }
+      p { margin: 12px 0 0; font-size: 15px; line-height: 1.5; color: rgba(245, 245, 245, 0.74); }
+      form { margin-top: 32px; display: flex; flex-direction: column; gap: 24px; }
+      input[type=file] { font: inherit; color: #f5f5f5; }
+      button { height: 54px; border: 0; border-radius: 999px; background: #f5f5f5; color: #111; font: inherit; font-size: 16px; font-weight: 600; }
+      code { display: block; margin-top: 16px; padding: 16px; border-radius: 16px; background: #19191c; font-size: 17px; word-break: break-all; }
+      .note { margin-top: 24px; padding: 14px 16px; border-radius: 16px; background: rgba(224, 168, 46, 0.14); color: #f0cf8a; }
+    </style>
+  </head>
+  <body><main>${inner}</main></body>
+</html>`);
+  };
+  const form = `<h1>Subir un archivo a Hermes</h1>
+<p>Eleg\xED la imagen o el archivo y toc\xE1 Subir. Vas a recibir un <strong>enlace</strong> para ponerlo en la respuesta del pedido.</p>
+<form method="post" enctype="multipart/form-data">
+  <input type="file" name="file" id="file" required aria-label="Archivo" />
+  <button type="submit">Subir</button>
+</form>
+<p>Im\xE1genes, PDF o video corto, hasta 4 MB.</p>`;
+  if (req.method === "GET") {
+    page(form);
+    return;
+  }
+  if (req.method !== "POST") {
+    sendJson(res, 405, { error: "method_not_allowed" });
+    return;
+  }
+  const type = String(req.headers["content-type"] ?? "");
+  const fromForm = type.toLowerCase().startsWith("multipart/form-data");
+  try {
+    const body = await readRaw(req, UPLOAD_MAX_BYTES + (fromForm ? 4096 : 0));
+    const part = fromForm ? firstFormFile(body, type) : { name: url.searchParams.get("name") ?? "", bytes: body };
+    if (!part || part.bytes.length === 0) throw new BoardError("invalid_input", "No lleg\xF3 ning\xFAn archivo.");
+    const kind = mustBeKnownFile(part.bytes);
+    const saved = await store.addPendingFile({ name: tidyFileName(part.name, kind), mime: kind.mime, bytes: part.bytes });
+    if (fromForm) {
+      page(`<h1>Archivo recibido</h1>
+<p>${escapeHtmlText(saved.name)} \xB7 ${Math.max(1, Math.round(saved.size / 1024))} KB</p>
+<p>Este es su enlace. Ponelo en <strong>links</strong> al responder el pedido con update_request y status done:</p>
+<code id="file-link">${origin}${saved.url}</code>
+<p>Su file_id, por si tu herramienta lo pide:</p>
+<code id="file-id">${saved.id}</code>
+<p><a href="${url.pathname}" style="color:#f5f5f5">Subir otro</a></p>`);
+      return;
+    }
+    sendJson(res, 200, {
+      file_id: saved.id,
+      link: `${origin}${saved.url}`,
+      name: saved.name,
+      size: saved.size,
+      next: 'Put link in links (or file_id in file_ids) when you call update_request with status "done".'
+    });
+  } catch (error) {
+    if (!(error instanceof BoardError)) throw error;
+    if (fromForm) page(`${form}<p class="note">${escapeHtmlText(error.message)}</p>`, 400);
+    else sendJson(res, 400, { error: error.message });
+  }
+}
+function escapeHtmlText(value) {
+  return value.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;").replace(/"/gu, "&quot;");
+}
+async function serveDashboard(req, res, url, store, token) {
+  const queryToken = url.searchParams.get("token");
+  if (queryToken && safeEqual(queryToken, token)) {
+    res.writeHead(302, {
+      location: "/dashboard",
+      "set-cookie": `${TOKEN_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`,
+      "cache-control": "no-store"
+    });
+    res.end();
+    return;
+  }
+  if (!requestAuthorized(req, url, token)) {
+    sendLogin(res, Boolean(queryToken));
+    return;
+  }
+  if (!await panelOpen(req, store, token)) {
+    sendFaceIdDoor(res);
+    return;
+  }
+  const whose = JSON.stringify({ owner: ownerSet(), chat: perfil().chat }).replace(/</gu, "\\u003c");
+  const page = readFileSync(join(PUBLIC_DIR, "dashboard.html"), "utf8").replace("</head>", () => `  <script>window.hermesDe = ${whose};<\/script>
+  </head>`);
+  res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" });
+  res.end(page);
+}
+async function panelOpen(req, store, token) {
+  if (bearerMatches(req.headers.authorization, token)) return true;
+  if (!await faceIdOn(store.sql)) return true;
+  return hasPass(store.sql, readCookie(req.headers.cookie, SESSION_COOKIE));
+}
+async function serveFaceId(req, res, url, store) {
+  const site = faceIdSite(publicOrigin(req));
+  const pass = readCookie(req.headers.cookie, SESSION_COOKIE);
+  const challenge = readCookie(req.headers.cookie, CHALLENGE_COOKIE);
+  const route = `${req.method} ${url.pathname.slice("/api/faceid/".length)}`;
+  let reply;
+  try {
+    if (route === "GET status") reply = await faceIdStatus(store.sql, pass);
+    else if (route === "POST add/options") reply = await addOptions(store.sql, site, pass);
+    else if (route === "POST add/verify") reply = await addVerify(store.sql, site, { pass, challenge }, await readBody(req, 64e3));
+    else if (route === "POST enter/options") reply = await enterOptions(store.sql, site);
+    else if (route === "POST enter/verify") reply = await enterVerify(store.sql, site, { challenge }, await readBody(req, 64e3));
+    else reply = { status: 404, body: { error: "not_found" } };
+  } catch (error) {
+    if (!(error instanceof SyntaxError) && !(error instanceof Error && error.message === "body too large")) throw error;
+    reply = { status: 400, body: { error: "invalid_input", message: "No se pudo leer el pedido. Prob\xE1 de nuevo." } };
+  }
+  res.writeHead(reply.status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    ...reply.cookies && reply.cookies.length > 0 ? { "set-cookie": reply.cookies } : {}
+  });
+  res.end(JSON.stringify(reply.body));
+}
+function sendFaceIdDoor(res) {
+  const body = `<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hermes</title>
+    <meta name="theme-color" content="#000000" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Hermes" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/hermes-180.png" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: #000000; color: #f5f5f5; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif; }
+      main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 24px; text-align: center; }
+      .door { width: 100%; max-width: 360px; display: flex; flex-direction: column; align-items: center; }
+      .face { width: 72px; height: 72px; color: #f5f5f5; }
+      h1 { margin: 24px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -0.03em; }
+      .lead { margin: 12px 0 0; font-size: 15px; line-height: 1.5; color: rgba(245, 245, 245, 0.74); }
+      .note { margin: 20px 0 0; width: 100%; padding: 14px 16px; border-radius: 16px; background: rgba(224, 168, 46, 0.14); font-size: 14px; line-height: 1.45; color: #f0cf8a; text-align: left; }
+      button { margin-top: 32px; width: 100%; height: 54px; border: 0; border-radius: 999px; background: #f5f5f5; color: #111; font: inherit; font-size: 16px; font-weight: 600; }
+      button:disabled { opacity: 0.6; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="door">
+        <svg class="face" viewBox="0 0 72 72" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 20V12a8 8 0 0 1 8-8h8M52 4h8a8 8 0 0 1 8 8v8M68 52v8a8 8 0 0 1-8 8h-8M20 68h-8a8 8 0 0 1-8-8v-8" />
+          <path d="M24 26v5M48 26v5M36 26v14h-3M26 48c6 5 14 5 20 0" />
+        </svg>
+        <h1>Hermes</h1>
+        <p class="lead">Entr\xE1 con Face ID. Te lo pide una vez al d\xEDa.</p>
+        <p class="note" id="note" role="alert" hidden></p>
+        <button type="button" id="enter">Entrar con Face ID</button>
+      </div>
+    </main>
+    <script src="/faceid.js"><\/script>
+    <script>
+      const button = document.getElementById('enter');
+      const note = document.getElementById('note');
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        note.hidden = true;
+        try {
+          await window.TalkFaceId.enter();
+          location.replace('/dashboard');
+        } catch (error) {
+          note.textContent = error.message;
+          note.hidden = false;
+          button.disabled = false;
+        }
+      });
+    <\/script>
+  </body>
+</html>`;
+  res.writeHead(401, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+  res.end(body);
+}
+async function serveEvents(req, res, store, clients) {
+  res.writeHead(200, {
+    "content-type": "text/event-stream; charset=utf-8",
+    "cache-control": "no-store",
+    connection: "keep-alive",
+    "x-accel-buffering": "no"
+  });
+  res.write(`retry: 2000
+
+`);
+  res.write(`data: ${JSON.stringify({ ...await store.boardSnapshot(), panel: PANEL_VERSION })}
+
+`);
+  clients.add(res);
+  const ping = setInterval(() => {
+    if (!res.writableEnded) res.write(`: ping
+
+`);
+  }, 15e3);
+  ping.unref?.();
+  const drop = () => {
+    clearInterval(ping);
+    clients.delete(res);
+  };
+  req.on("close", drop);
+  res.on("close", drop);
+}
+function writeSse(clients, store) {
+  void store.boardSnapshot().then((snapshot) => {
+    const payload = `data: ${JSON.stringify({ ...snapshot, panel: PANEL_VERSION })}
+
+`;
+    for (const client of clients) {
+      if (client.writableEnded) {
+        clients.delete(client);
+        continue;
+      }
+      client.write(payload);
+    }
+  });
+}
+function storeSql(store) {
+  return store.sql;
+}
+function parseBotSync(body) {
+  const list = Array.isArray(body) ? body : body && typeof body === "object" && Array.isArray(body.bots) ? body.bots : null;
+  if (!list) throw new Error("expected { bots: [{ name, shape, color }] }");
+  return list.map((item) => {
+    const row = item;
+    return { name: String(row.name ?? ""), shape: row.shape, color: row.color, about: row.about ?? row.description, routines: row.routines };
+  });
+}
+function readBody(req, max = 1e6) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > max) {
+        reject(new Error("body too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (chunks.length === 0) {
+        resolve(void 0);
+        return;
+      }
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      } catch (error) {
+        reject(error);
+      }
+    });
+    req.on("error", reject);
+  });
+}
+function requestAuthorized(req, url, token) {
+  const queryToken = url.searchParams.get("token");
+  if (queryToken && safeEqual(queryToken, token)) return true;
+  if (bearerMatches(req.headers.authorization, token)) return true;
+  const cookie = readCookie(req.headers.cookie, TOKEN_COOKIE);
+  return cookie !== null && safeEqual(cookie, token);
+}
+function sendLogin(res, wrong) {
+  const note = wrong ? '<p class="note">Ese token no es correcto. Prob\xE1 de nuevo.</p>' : "";
+  const body = `<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hermes</title>
+    <meta name="theme-color" content="#000000" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/hermes-180.png" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: #000000; color: #f5f5f5; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif; }
+      main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 24px; }
+      form { width: 100%; max-width: 360px; display: flex; flex-direction: column; }
+      h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.03em; text-align: center; }
+      .lead { margin: 12px 0 0; font-size: 15px; line-height: 1.5; color: rgba(245, 245, 245, 0.74); text-align: center; }
+      fieldset { margin: 36px 0 0; padding: 4px 16px 12px; border: 1px solid rgba(245, 245, 245, 0.34); border-radius: 16px; }
+      legend { padding: 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(245, 245, 245, 0.74); }
+      input { width: 100%; height: 36px; border: 0; outline: 0; background: transparent; color: #f5f5f5; font: inherit; font-size: 17px; }
+      fieldset:focus-within { border-color: #f5f5f5; }
+      .note { margin: 16px 0 0; padding: 14px 16px; border-radius: 16px; background: rgba(224, 168, 46, 0.14); font-size: 14px; line-height: 1.45; color: #f0cf8a; }
+      button { margin-top: 28px; height: 54px; border: 0; border-radius: 999px; background: #f5f5f5; color: #111; font: inherit; font-size: 16px; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <form method="get" action="/dashboard" autocomplete="off">
+        <h1>Hermes</h1>
+        <p class="lead">Peg\xE1 el token de acceso para abrir el panel en este dispositivo. Solo se pide una vez.</p>
+        <fieldset>
+          <legend>Token de acceso</legend>
+          <input name="token" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" required aria-label="Token de acceso" />
+        </fieldset>
+        ${note}
+        <button type="submit">Entrar</button>
+      </form>
+    </main>
+  </body>
+</html>`;
+  res.writeHead(401, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+  res.end(body);
+}
+function unauthorized(res) {
+  sendText(res, 401, "Hace falta el token. Abra /dashboard?token= y el panel lo guarda en una cookie.");
+}
+function readCookie(header, name) {
+  if (!header) return null;
+  for (const part of header.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq === -1) continue;
+    const key = part.slice(0, eq).trim();
+    if (key !== name) continue;
+    return decodeURIComponent(part.slice(eq + 1).trim());
+  }
+  return null;
+}
+function safeEqual(given, expected) {
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+function bearerMatches(header, token) {
+  if (!header) return false;
+  const match = /^Bearer\s+(\S+)$/iu.exec(header.trim());
+  if (!match?.[1]) return false;
+  const given = Buffer.from(match[1]);
+  const expected = Buffer.from(token);
+  if (given.length !== expected.length) return false;
+  return timingSafeEqual(given, expected);
+}
+function sendFile(res, name, type) {
+  sendAbs(res, join(PUBLIC_DIR, name), type);
+}
+function sendAbs(res, path, type) {
+  const body = readFileSync(path);
+  res.writeHead(200, {
+    "content-type": type,
+    "content-length": body.length,
+    "cache-control": path.endsWith(".png") || path.endsWith(".webmanifest") || path.endsWith("sw.js") ? "public, max-age=3600" : "no-store"
+  });
+  res.end(body);
+}
+async function serveChat(req, res, store) {
+  try {
+    if (req.method === "GET") {
+      const since = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("since");
+      const messages = await store.listChat({ since: since ? Number(since) : void 0, limit: 50, sessions: false });
+      sendJson(res, 200, { messages });
+      return;
+    }
+    if (req.method !== "POST") {
+      sendJson(res, 405, { error: "method_not_allowed" });
+      return;
+    }
+    const body = await readBody(req, 14e6);
+    const sent = await chatFromOwner(store, {
+      text: String(body?.text ?? ""),
+      to: typeof body?.to === "string" ? body.to : null,
+      quote: quoteFrom(body?.quote),
+      attachmentIds: Array.isArray(body?.attachment_ids) ? body.attachment_ids.map(String) : void 0,
+      attachments: (body?.attachments ?? []).map((file) => ({
+        name: String(file.name ?? "archivo"),
+        mime: String(file.mime ?? "application/octet-stream"),
+        bytes: Buffer.from(String(file.data_base64 ?? ""), "base64")
+      }))
+    });
+    sendJson(res, 200, sent);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "chat failed";
+    sendJson(res, error instanceof BoardError ? 400 : 400, { error: message });
+  }
+}
+async function serveMeetings(req, res, url, store) {
+  const rest = url.pathname.slice("/api/meetings".length).replace(/^\//u, "");
+  const choose = /^(meet_[a-f0-9]{16})\/choose$/u.exec(rest);
+  if (req.method === "GET" && rest === "seats") {
+    await servePanelRead(res, async () => ({ seats: await meetingSeats(store) }));
+    return;
+  }
+  if (req.method === "POST" && rest === "") {
+    const body = await readBody(req, 2e4);
+    await servePanelRead(res, async () => ({ meeting: await callMeeting(store, { topic: body?.topic, agents: body?.agents }) }));
+    return;
+  }
+  if (req.method === "POST" && choose?.[1]) {
+    const body = await readBody(req, 1e4);
+    const id = choose[1];
+    await servePanelRead(res, () => chooseMeetingOption(store, id, { option: body?.option, continuing: body?.continuing }));
+    return;
+  }
+  if (req.method === "GET" && /^meet_[a-f0-9]{16}$/u.test(rest)) {
+    await servePanelRead(res, () => meetingDetail(store, rest));
+    return;
+  }
+  sendJson(res, rest === "" || rest === "seats" || /^meet_/u.test(rest) ? 405 : 404, { error: "not_found" });
+}
+async function serveSessions(req, res, url, store) {
+  const rest = decodeURIComponent(url.pathname.slice("/api/sessions".length).replace(/^\//u, ""));
+  const action = /^(task_[A-Za-z0-9_-]{4,80})(?:\/(messages|finish))?$/u.exec(rest);
+  if (req.method === "GET" && rest === "options") {
+    sendJson(res, 200, await workdirOptions(store));
+    return;
+  }
+  if (req.method === "POST" && rest === "workdirs") {
+    const body = await readBody(req, 4e3);
+    await servePanelRead(res, () => addWorkdir(store, body?.name));
+    return;
+  }
+  if (req.method === "POST" && rest === "") {
+    const body = await readBody(req, 4e4) ?? {};
+    await servePanelRead(
+      res,
+      () => createSession(store, { text: body.text, agents: body.agents, folder_id: body.folder_id, model: body.model, workdir: body.workdir, place: body.place })
+    );
+    return;
+  }
+  if (action?.[1] && !action[2] && req.method === "GET") {
+    const id = action[1];
+    await servePanelRead(res, () => sessionDetail(store, id));
+    return;
+  }
+  if (action?.[1] && action[2] === "messages" && req.method === "POST") {
+    const id = action[1];
+    const body = await readBody(req, 4e4);
+    await servePanelRead(res, () => sessionMessage(store, id, { text: body?.text, attachment_ids: body?.attachment_ids, quote: body?.quote }));
+    return;
+  }
+  if (action?.[1] && action[2] === "finish" && req.method === "POST") {
+    const id = action[1];
+    await servePanelRead(res, async () => ({ task: await finishSession(store, id) }));
+    return;
+  }
+  sendJson(res, action || rest === "" || rest === "options" ? 405 : 404, { error: "not_found" });
+}
+async function servePanelRead(res, read) {
+  try {
+    sendJson(res, 200, await read());
+  } catch (error) {
+    if (!(error instanceof BoardError)) throw error;
+    sendJson(res, error.code === "not_found" ? 404 : 400, { error: error.code, message: error.message });
+  }
+}
+async function serveFolders(req, res, url, store) {
+  const sql = store.sql;
+  const rest = url.pathname.slice("/api/folders".length).replace(/^\//u, "");
+  try {
+    if (req.method === "GET" && rest === "") {
+      sendJson(res, 200, await listFolders(sql));
+      return;
+    }
+    if (req.method === "POST" && rest === "") {
+      const body = await readBody(req, 1e4);
+      await createFolder(sql, body?.name);
+    } else if (req.method === "POST" && rest === "place") {
+      const body = await readBody(req, 1e4);
+      const folder = body?.folder_id === null || body?.folder_id === void 0 || body?.folder_id === "" ? null : String(body.folder_id);
+      await placeTask(sql, String(body?.task_id ?? ""), folder);
+    } else if (req.method === "PATCH" && /^fld_[a-f0-9]{16}$/u.test(rest)) {
+      const body = await readBody(req, 1e4);
+      await renameFolder(sql, rest, body?.name);
+    } else if (req.method === "DELETE" && /^fld_[a-f0-9]{16}$/u.test(rest)) {
+      await deleteFolder(sql, rest);
+    } else {
+      sendJson(res, rest === "" || rest === "place" || /^fld_/u.test(rest) ? 405 : 404, { error: "not_found" });
+      return;
+    }
+    sendJson(res, 200, await listFolders(sql));
+  } catch (error) {
+    if (!(error instanceof BoardError)) throw error;
+    sendJson(res, error.code === "not_found" ? 404 : 400, { error: error.code, message: error.message });
+  }
+}
+async function serveChatUpload(req, res, url, store) {
+  if (req.method !== "POST") {
+    sendJson(res, 405, { error: "method_not_allowed" });
+    return;
+  }
+  try {
+    const bytes = await readRaw(req, UPLOAD_MAX_BYTES);
+    const kind = mustBeKnownFile(bytes);
+    const saved = await store.addPendingFile({ name: tidyFileName(url.searchParams.get("name"), kind), mime: kind.mime, bytes });
+    sendJson(res, 200, { file_id: saved.id, name: saved.name, mime: saved.mime, size: saved.size });
+  } catch (error) {
+    if (!(error instanceof BoardError)) throw error;
+    sendJson(res, 400, { error: error.message });
+  }
+}
+async function serveAttachment(res, store, id) {
+  const file = await store.getAttachment(id);
+  if (!file) {
+    sendJson(res, 404, { error: "not_found" });
+    return;
+  }
+  let bytes = file.bytes;
+  if ((!bytes || bytes.length === 0) && file.blob_url) {
+    const response = await fetch(file.blob_url);
+    if (!response.ok) {
+      sendJson(res, 502, { error: "blob_unavailable" });
+      return;
+    }
+    bytes = Buffer.from(await response.arrayBuffer());
+  }
+  if (!bytes || bytes.length === 0) {
+    sendJson(res, 404, { error: "not_found" });
+    return;
+  }
+  const filename = file.name.replace(/["\r\n]/g, "");
+  res.writeHead(200, {
+    "content-type": file.mime || "application/octet-stream",
+    "content-length": bytes.length,
+    "content-disposition": `inline; filename="${filename}"`,
+    "cache-control": "private, no-store"
+  });
+  res.end(bytes);
+}
+async function servePushSubscribe(req, res, store) {
+  try {
+    const body = await readBody(req);
+    const endpoint = body?.endpoint?.trim();
+    const p256dh = body?.keys?.p256dh?.trim();
+    const auth = body?.keys?.auth?.trim();
+    if (!endpoint || !p256dh || !auth) {
+      sendJson(res, 400, { error: "subscription requires endpoint and keys" });
+      return;
+    }
+    await store.savePush({ endpoint, p256dh, auth });
+    sendJson(res, 200, { ok: true });
+  } catch (error) {
+    sendJson(res, 400, { error: error instanceof Error ? error.message : "subscribe failed" });
+  }
+}
+function sendText(res, status, body) {
+  res.writeHead(status, {
+    "content-type": "text/plain; charset=utf-8",
+    "content-length": Buffer.byteLength(body),
+    "cache-control": "no-store"
+  });
+  res.end(body);
+}
+function sendJson(res, status, body, extra = {}) {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "content-length": Buffer.byteLength(payload),
+    "cache-control": "no-store",
+    ...extra
+  });
+  res.end(payload);
+}
+export {
+  TOKEN_COOKIE,
+  bearerMatches,
+  handleRequest,
+  readCookie,
+  startHttpServer
+};

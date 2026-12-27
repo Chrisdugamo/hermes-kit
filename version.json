@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "date": "2026-12-26",
+  "changes": [
+    "Primera versión del Kit: conectá Claude, ChatGPT, Grok y Gemini paso a paso.",
+    "Cada IA se presenta sola, con su nombre, su figura y su contexto."
+  ]
+}

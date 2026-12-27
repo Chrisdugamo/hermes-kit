@@ -1,0 +1,251 @@
+import { z } from "zod";
+import { isDot, loadDot } from "./dot.js";
+import { BoardError } from "./errors.js";
+import { isManagerName, MANAGER_KEY, managerKeyed } from "./manager.js";
+import { listMeetingSummaries } from "./meeting-rows.js";
+import { MEETING_OPTIONS_MAX, MEETING_OPTIONS_MIN, meetingDetail, postMeetingOptions, startMeetingResearch } from "./meetings.js";
+import { closeConsulta, CONSULTA_MAX_AGENTS, consultaAnswers, openConsulta, setAgentRole, teamDirectory } from "./team.js";
+import { notifyAgent } from "./agent-notify.js";
+import { ownerName, perfil, untouchable } from "./perfil.js";
+const WAIT_MAX_SECONDS = 20;
+async function notifyCards(store, tasks, from, consultaId) {
+  const notified = {};
+  for (const task of tasks) {
+    if (isDot(task.assignee)) {
+      notified[task.assignee] = null;
+      continue;
+    }
+    const sent = await notifyAgent(store, {
+      type: "task",
+      from,
+      to: task.assignee,
+      id: task.id,
+      title: task.title,
+      text: task.objective,
+      parent: null,
+      task_id: task.id,
+      consulta_id: consultaId,
+      read_only: true,
+      created_at: task.created_at
+    });
+    notified[task.assignee] = sent ? sent.ok : false;
+  }
+  return notified;
+}
+function registerTeamTools(server, store, options) {
+  const { guard, mode } = options;
+  const actorField = { actor: z.string().trim().min(1).max(120).optional().describe('On the shared door: "claude". Only the manager runs this.') };
+  const managerOnly = async (actor) => {
+    if (mode === "manager") return MANAGER_KEY;
+    const name = managerKeyed(actor?.trim() ?? "");
+    if (!isManagerName(name)) throw new BoardError("invalid_input", "Solo Claude, el gerente, puede hacer esto.");
+    return name;
+  };
+  server.registerTool(
+    "team_directory",
+    {
+      title: "Who does what on the team",
+      description: `Every agent on Hermes with its platform (Grok Bot or ChatGPT), what it is for (does), what it is not for (does_not), how soon it answers, arquetipo (the instructions Owner wrote for that agent: follow them when you hand it work), and consultas_only for the ones Owner runs himself${untouchable().length ? ` (${untouchable().join(", ")})` : ""}, which take read-only questions and never work. Read it before choosing who to ask, so nothing goes to an agent it is not for.`,
+      inputSchema: {},
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    },
+    async () => guard(async () => {
+      const team = await teamDirectory(store, loadDot());
+      return { summary: `${team.length} agent(s).`, team };
+    })
+  );
+  if (mode === "reader") return;
+  server.registerTool(
+    "set_agent_role",
+    {
+      title: "Write down what an agent is for",
+      description: 'Manager only. Keep the team directory right: does is what the agent is for; does_not is what it is not for. When an agent answers that a topic is not its own, add that with does_not and mode "append", so the next question does not go to it. Owner can also ask you to change a role. Spanish, one or two short sentences.',
+      inputSchema: {
+        agent: z.string().trim().min(1).max(120),
+        does: z.string().trim().min(1).max(600).optional(),
+        does_not: z.string().trim().min(1).max(600).optional(),
+        mode: z.enum(["replace", "append"]).optional(),
+        ...actorField
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+    },
+    async (args) => guard(async () => {
+      const by = await managerOnly(args.actor);
+      if (!args.does && !args.does_not) throw new BoardError("invalid_input", "Pas\xE1 does, does_not o los dos.");
+      const member = await setAgentRole(store, loadDot(), { agent: args.agent, does: args.does, does_not: args.does_not, mode: args.mode, by });
+      return { summary: `Role of ${member.agent} saved.`, member };
+    })
+  );
+  server.registerTool(
+    "ask_team",
+    {
+      title: "Ask several agents the same question",
+      description: `Manager only. A team query (consulta): one read-only question to up to ${CONSULTA_MAX_AGENTS} agents at once, each answering from its own memory. Choose them with team_directory: only the ones whose topic it is (the ChatGPT Dot included when it fits). Agents marked consultas_only may be asked here, never given work. Each gets a card Owner sees on the board; Grok agents are told at once, the Dot sees it at its next check. You get a consulta_id: read the answers with team_answers. Write the question in Spanish and give enough context for an agent to search well.`,
+      inputSchema: {
+        question: z.string().trim().min(1).max(3e3),
+        agents: z.array(z.string().trim().min(1).max(120)).min(1).max(CONSULTA_MAX_AGENTS),
+        title: z.string().trim().min(1).max(100).optional(),
+        context: z.string().trim().max(3e3).optional(),
+        ...actorField
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+    },
+    async (args) => guard(async () => {
+      const from = await managerOnly(args.actor);
+      await store.noteActivity(from);
+      const opened = await openConsulta(store, loadDot(), { question: args.question, agents: args.agents, title: args.title, context: args.context, from });
+      const notified = await notifyCards(store, opened.tasks, from, opened.consulta_id);
+      const dot = opened.cards.find((card) => card.platform === "ChatGPT");
+      return {
+        summary: `Consulta ${opened.consulta_id} sent to ${opened.cards.length} agent(s).`,
+        consulta_id: opened.consulta_id,
+        asked: opened.cards.map((card) => ({ ...card, notified: notified[card.agent] })),
+        next: `Call team_answers with wait_seconds ${WAIT_MAX_SECONDS} to collect the answers. Grok agents usually answer within a few minutes${dot ? `; ${dot.agent} only at its next check${perfil().dot.answers ? ` (${perfil().dot.answers})` : ""}` : ""}. When Claude in the cloud is set up, you are woken once every answer is in.`
+      };
+    })
+  );
+  server.registerTool(
+    "team_answers",
+    {
+      title: "Read the answers to a team query",
+      description: `Manager only. Every agent asked in a consulta, with its answer once it came. Pass wait_seconds (up to ${WAIT_MAX_SECONDS}) to wait inside this call until everyone answered. Then write Owner one reply with reply_to_owner that says who said what (and that someone has not answered yet, if so), save what matters with save_memory, record with set_agent_role any agent that said the topic is not its own, and close it with finish_consulta.`,
+      inputSchema: {
+        consulta_id: z.string().trim().min(1).max(80),
+        wait_seconds: z.number().int().min(0).max(WAIT_MAX_SECONDS).optional(),
+        ...actorField
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    },
+    async (args) => guard(async () => {
+      await managerOnly(args.actor);
+      const until = Date.now() + (args.wait_seconds ?? 0) * 1e3;
+      for (; ; ) {
+        const answers = await consultaAnswers(store, args.consulta_id);
+        const missing = answers.filter((row) => !row.answered).map((row) => row.agent);
+        if (missing.length === 0 || Date.now() >= until) {
+          return {
+            summary: missing.length === 0 ? `All ${answers.length} answered.` : `${answers.length - missing.length} of ${answers.length} answered; waiting for ${missing.join(", ")}.`,
+            consulta_id: args.consulta_id,
+            answers,
+            waiting_for: missing
+          };
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2e3));
+      }
+    })
+  );
+  server.registerTool(
+    "finish_consulta",
+    {
+      title: "Close a team query",
+      description: "Manager only. After you answered Owner: every card that has an answer goes to Lista with summary as its result (one line in Spanish). Cards still waiting stay open, so a late answer can still come; when it does, you are told and can add it.",
+      inputSchema: {
+        consulta_id: z.string().trim().min(1).max(80),
+        summary: z.string().trim().min(1).max(600),
+        ...actorField
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+    },
+    async (args) => guard(async () => {
+      const actor = await managerOnly(args.actor);
+      const result = await closeConsulta(store, args.consulta_id, actor, args.summary);
+      return {
+        summary: `${result.closed} card(s) closed${result.waiting.length ? `; still waiting for ${result.waiting.join(", ")}` : ""}.`,
+        ...result
+      };
+    })
+  );
+  server.registerTool(
+    "get_meeting",
+    {
+      title: "Read a meeting Owner called",
+      description: "Manager only. A meeting (Reuni\xF3n) Owner called from the panel: the topic, who sits at the table, where it stands (convocada, investigando, opciones, elegida), what the team understood, the answer of each agent once the research is open, and the options. Without meeting_id: the meetings that still need you (convocada or investigando).",
+      inputSchema: { meeting_id: z.string().trim().min(1).max(80).optional(), ...actorField },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    },
+    async (args) => guard(async () => {
+      await managerOnly(args.actor);
+      if (!args.meeting_id) {
+        const open = (await listMeetingSummaries(store.sql, 50)).filter((row) => row.status === "convocada" || row.status === "investigando");
+        return { summary: `${open.length} meeting(s) need you.`, meetings: open };
+      }
+      const detail = await meetingDetail(store, args.meeting_id);
+      const status = detail.meeting.status;
+      const waiting = detail.answers.filter((row) => !row.answered).map((row) => row.agent);
+      return {
+        summary: `Meeting ${detail.meeting.id}: ${status}.`,
+        ...detail,
+        next: status === "convocada" ? "Write what the team understood Owner is asking for and the question for the table, and open the research with meeting_research." : status === "investigando" ? waiting.length ? `Waiting for ${waiting.join(", ")}. Research it yourself meanwhile; call get_meeting again (or team_answers with wait_seconds) and post the options with meeting_options.` : "Everyone answered: post about three options with meeting_options." : status === "opciones" ? "Owner is choosing in the panel. Nothing to do until he picks." : "Owner already chose; the chosen option reached the chat."
+      };
+    })
+  );
+  server.registerTool(
+    "meeting_research",
+    {
+      title: "Open the research of a meeting",
+      description: 'Manager only. Starts a meeting Owner called: understanding is what the team understood he is asking for (one or two sentences in Spanish, so every agent works on the same thing) and question is what each agent at the table must research and propose. Each agent gets a read-only card titled "Reuni\xF3n: \u2026"; Grok agents are told at once, the Dot sees it at its next check. Research it yourself meanwhile.',
+      inputSchema: {
+        meeting_id: z.string().trim().min(1).max(80),
+        understanding: z.string().trim().min(1).max(2e3),
+        question: z.string().trim().min(1).max(3e3),
+        ...actorField
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+    },
+    async (args) => guard(async () => {
+      const from = await managerOnly(args.actor);
+      await store.noteActivity(from);
+      const started = await startMeetingResearch(store, args.meeting_id, { understanding: args.understanding, question: args.question, from });
+      const notified = await notifyCards(store, started.tasks, from, started.consulta_id);
+      return {
+        summary: `Research of ${started.meeting.id} open with ${started.cards.length} agent(s).`,
+        meeting_id: started.meeting.id,
+        consulta_id: started.consulta_id,
+        asked: started.cards.map((card) => ({ ...card, notified: notified[card.agent] })),
+        next: `Collect the answers with team_answers (consulta_id ${started.consulta_id}, wait_seconds ${WAIT_MAX_SECONDS}, repeated up to about 8 minutes), then post the options with meeting_options.`
+      };
+    })
+  );
+  server.registerTool(
+    "meeting_options",
+    {
+      title: "Lay out the options of a meeting",
+      description: `Manager only. With the answers in (or after about 8 minutes, with what you have), give Owner ${MEETING_OPTIONS_MIN} to ${MEETING_OPTIONS_MAX} options, about three: each with a short title, a summary in Spanish (what, how, pros and cons, in a few lines) and by (the agents who proposed or back it, Claude included). recommended is the index, from 0, of the one you would pick. Owner gets a notice and chooses in the panel which option goes on and which AIs continue; the answered cards go to Lista. Then tell him in the chat, in one or two lines, that the options are ready.`,
+      inputSchema: {
+        meeting_id: z.string().trim().min(1).max(80),
+        options: z.array(
+          z.object({
+            title: z.string().trim().min(1).max(120),
+            summary: z.string().trim().min(1).max(1500),
+            by: z.array(z.string().trim().min(1).max(120)).max(12).optional()
+          })
+        ).min(MEETING_OPTIONS_MIN).max(MEETING_OPTIONS_MAX),
+        recommended: z.number().int().min(0).max(MEETING_OPTIONS_MAX - 1).optional(),
+        understanding: z.string().trim().min(1).max(2e3).optional(),
+        ...actorField
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+    },
+    async (args) => guard(async () => {
+      const by = await managerOnly(args.actor);
+      const meeting = await postMeetingOptions(store, args.meeting_id, {
+        options: args.options.map((option) => ({ ...option, by: option.by ?? [] })),
+        recommended: args.recommended,
+        understanding: args.understanding,
+        by
+      });
+      return { summary: `${meeting.options.length} option(s) posted; ${ownerName()} chooses in the panel.`, meeting };
+    })
+  );
+}
+const MEETING_MANAGER_INSTRUCTIONS = 'Owner calls meetings (Reuni\xF3n) from the panel: a chat message "Reuni\xF3n: \u2026" with a meeting_id reaches you. You run it: get_meeting; meeting_research with what the team understood he is asking for and the question for the table; research it yourself meanwhile; team_answers with wait_seconds, repeated up to about 8 minutes; then meeting_options with about three options and the one you recommend. Tell Owner in the chat, in one or two lines, that the options are ready: he chooses in the panel. When he chooses, a chat message tells you (or the one agent who goes on) which option and who continues.';
+const CONSULTA_INSTRUCTIONS = [
+  'A card whose title starts with "Consulta:" (its notice carries read_only true and a consulta_id) is a team query: search your own memory, notes and files for what you know about the topic, and search_everything on Hermes too, then answer on the card with everything useful, or say you know nothing and whose topic it is. It is read-only: do not change anything, contact anyone or start work because of it.',
+  'A card whose title starts with "Reuni\xF3n:" comes from a meeting Owner called: research the topic and answer on the card with your best proposal (what you would do, how and why). It is read-only too: do not start the work; Claude gathers the proposals and Owner picks one.',
+  "team_directory lists who does what on the team; use it to know who to ask."
+].join("\n");
+export {
+  CONSULTA_INSTRUCTIONS,
+  MEETING_MANAGER_INSTRUCTIONS,
+  registerTeamTools
+};

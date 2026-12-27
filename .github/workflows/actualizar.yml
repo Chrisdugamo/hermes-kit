@@ -1,0 +1,27 @@
+# Trae la última versión publicada de Hermes a esta copia. Vercel la pone en línea sola.
+# Tus agentes, conversaciones y conexiones viven en tu base de datos: esto no los toca.
+name: Actualizar Hermes
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Traer la última versión
+        run: |
+          curl -fsSL "https://github.com/Chrisdugamo/hermes-kit/archive/refs/heads/main.tar.gz" -o /tmp/hermes.tar.gz
+          mkdir -p /tmp/hermes && tar -xzf /tmp/hermes.tar.gz -C /tmp/hermes --strip-components=1
+          test -f /tmp/hermes/version.json && test -f /tmp/hermes/api/handler.js
+          # El propio paso de actualizar no se cambia a sí mismo: GitHub no lo permite.
+          rsync -a --delete --exclude .git --exclude .github /tmp/hermes/ ./
+      - name: Guardar
+        run: |
+          git config user.name "Hermes"
+          git config user.email "hermes@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && echo "Ya tenías la última versión." && exit 0
+          git commit -m "Hermes $(node -p "require('./version.json').version")"
+          git push

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="240" height="200"><defs>
+    <mask id="hs-cut" maskUnits="userSpaceOnUse" x="-10" y="-10" width="140" height="120">
+      <rect x="-10" y="-10" width="140" height="120" fill="#fff"/><path d="M33 46Q60 20 87 46Q60 72 33 46Z" fill="#000"/>
+    </mask>
+    <mask id="hs-moon" maskUnits="userSpaceOnUse" x="40" y="26" width="40" height="40">
+      <rect x="40" y="26" width="40" height="40" fill="#fff"/><circle cx="65.6" cy="41.4" r="8.6" fill="#000"/>
+    </mask>
+  </defs>
+  <g fill="none" stroke="#f5f5f5" stroke-linecap="round" stroke-linejoin="round">
+    <g mask="url(#hs-cut)">
+      <path d="M30 20H90L60 86Z" stroke-width="7.4" stroke-linejoin="miter"/>
+      
+    </g>
+    <g><path d="M31 22 C25 11 13 3.5 3 4.5 Q0.5 10.5 5.5 14.5 Q4.5 21 11 23.5 Q12.5 29.5 19.5 30.5 Q26 34.5 35.3 33.3" stroke-width="5.4"/><path d="M8 19 Q20 20 32.4 27" stroke-width="4"/><path d="M89 22 C95 11 107 3.5 117 4.5 Q119.5 10.5 114.5 14.5 Q115.5 21 109 23.5 Q107.5 29.5 100.5 30.5 Q94 34.5 84.7 33.3" stroke-width="5.4"/><path d="M112 19 Q100 20 87.6 27" stroke-width="4"/></g>
+    <path d="M33 46Q60 20 87 46Q60 72 33 46Z" stroke-width="6.6"/>
+    
+  </g>
+  <circle cx="59.6" cy="46.4" r="11.4" fill="#f5f5f5" mask="url(#hs-moon)"/></svg>
