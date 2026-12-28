@@ -44,8 +44,14 @@ async function readMeeting(sql, id) {
   const row = await sql.one("SELECT * FROM meetings WHERE id = ?", [id]);
   return row ? toMeeting(row) : null;
 }
-async function listMeetingSummaries(sql, limit = 20) {
-  const rows = await sql.all("SELECT * FROM meetings ORDER BY created_at DESC LIMIT ?", [limit]);
+async function listMeetingSummaries(sql, limit = 60) {
+  const rows = await sql.all(
+    // Only what the list shows: the options and the plans are long, and this travels on every heartbeat.
+    `SELECT id, topic, agents, status, '' AS understanding, consulta_id, '[]' AS options, NULL AS recommended, NULL AS chosen, '[]' AS continuing,
+            picks, '{}' AS models, '[]' AS files, rounds, '[]' AS plans, created_at, updated_at
+       FROM meetings ORDER BY created_at DESC LIMIT ?`,
+    [limit]
+  );
   return rows.map(toMeeting).map(({ id, topic, agents, status, consulta_id, picks, rounds, created_at, updated_at }) => ({
     id,
     topic,
@@ -104,6 +110,17 @@ async function addRound(sql, id, round, models) {
     ]);
   });
 }
+async function addSeat(sql, id, agent, max, at) {
+  return sql.transaction(async (tx) => {
+    const row = await tx.one("SELECT * FROM meetings WHERE id = ?", [id]);
+    if (!row) return { meeting: null, added: false };
+    const meeting = toMeeting(row);
+    if (meeting.agents.includes(agent) || meeting.agents.length >= max) return { meeting, added: false };
+    const agents = [...meeting.agents, agent];
+    await tx.run("UPDATE meetings SET agents = ?, updated_at = ? WHERE id = ?", [JSON.stringify(agents), at, id]);
+    return { meeting: { ...meeting, agents, updated_at: at }, added: true };
+  });
+}
 async function savePlans(sql, id, plans, at) {
   await sql.run("UPDATE meetings SET plans = ?, updated_at = ? WHERE id = ?", [JSON.stringify(plans.sort((a, b) => a.option - b.option)), at, id]);
 }
@@ -128,6 +145,7 @@ async function updateMeeting(sql, meeting) {
 }
 export {
   addRound,
+  addSeat,
   insertMeeting,
   listMeetingSummaries,
   meetingOfConsulta,

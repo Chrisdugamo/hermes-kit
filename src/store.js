@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { BoardError, HandoffContractError } from "./errors.js";
 import { agentKey, expedientesFor, PROOF_PREFIX, reviewOf, saveReview, workedOnIt } from "./expediente.js";
 import { isManagerName } from "./manager.js";
+import { listArchived } from "./shelf.js";
 import { listMeetingSummaries } from "./meeting-rows.js";
 import { deriveStage } from "./stage.js";
 import { sqliteSql } from "./sql.js";
@@ -514,9 +515,11 @@ class TaskStore {
         (SELECT COALESCE(MAX(id), 0) FROM chat_messages) AS chat_id,
         (SELECT COALESCE(MAX(updated_at), '') FROM meetings) AS meeting_at,
         (SELECT COUNT(*) FROM wakes WHERE seen_at IS NULL AND failed_at IS NULL AND sent_at > ?) AS waking,
-        (SELECT COALESCE(MAX(sent_at), '') FROM wakes) AS woken_at
+        (SELECT COALESCE(MAX(sent_at), '') FROM wakes) AS woken_at,
+        (SELECT COALESCE(MAX(at), '') FROM session_shelf) AS shelf,
+        (SELECT COUNT(*) FROM session_shelf) AS shelved
     `, [new Date(this.now().getTime() - WAKE_WAIT_MS).toISOString()]);
-    return `${row?.event_id ?? 0}|${row?.task_at ?? ""}|${row?.seen_at ?? ""}|${row?.talk_id ?? 0}|${row?.chat_id ?? 0}|${row?.meeting_at ?? ""}|${row?.waking ?? 0}|${row?.woken_at ?? ""}`;
+    return `${row?.event_id ?? 0}|${row?.task_at ?? ""}|${row?.seen_at ?? ""}|${row?.talk_id ?? 0}|${row?.chat_id ?? 0}|${row?.meeting_at ?? ""}|${row?.waking ?? 0}|${row?.woken_at ?? ""}|${row?.shelf ?? ""}|${row?.shelved ?? 0}`;
   }
   async boardSnapshot() {
     const events = (await this.sql.all("SELECT * FROM events ORDER BY id DESC LIMIT 80")).map(toEvent).reverse();
@@ -541,6 +544,7 @@ class TaskStore {
       chat: await this.listChat({ sessions: false }),
       session_activity: await this.sessionActivity(),
       meetings: await listMeetingSummaries(this.sql),
+      archived: await listArchived(this.sql),
       stage: deriveStage({
         now,
         talks,

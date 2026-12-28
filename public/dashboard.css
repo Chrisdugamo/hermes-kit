@@ -36,6 +36,10 @@ textarea {
   font: inherit;
   color: inherit;
 }
+:where(:focus-visible) {
+  outline: 2px solid rgba(245, 245, 245, 0.6);
+  outline-offset: 2px;
+}
 .screen {
   display: none;
   height: 100%;
@@ -787,7 +791,8 @@ body.desktop .col-dots {
   line-height: 1.4;
 }
 .msg.mine {
-  background: #3c3c42;
+  background: #453f38;
+  color: #f7f3ec;
 }
 .msg .ava {
   width: 24px;
@@ -2110,7 +2115,8 @@ body.desktop .kanban {
   overflow-wrap: anywhere;
 }
 .grp.mine .bub {
-  background: #3a3a41;
+  background: #453f38;
+  color: #f7f3ec;
 }
 .grp:not(.mine) .bub:not(:first-of-type) {
   border-top-left-radius: 6px;

@@ -1,3 +1,5 @@
+import { nudge, openThings } from "./nudge.js";
+import { shelve } from "./shelf.js";
 import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -13,7 +15,7 @@ import { attachmentHeaders, firstFormFile, mustBeKnownFile, tidyFileName, UPLOAD
 import { BoardError } from "./errors.js";
 import { agentCard, setArquetipo } from "./ficha.js";
 import { createFolder, deleteFolder, listFolders, placeTask, renameFolder } from "./folders.js";
-import { approveMeetingPlan, askInMeeting, callMeeting, chooseMeetingOption, meetingDetail, meetingSeats, saveMeetingPlan } from "./meetings.js";
+import { approveMeetingPlan, askInMeeting, joinMeeting, callMeeting, chooseMeetingOption, meetingDetail, meetingSeats, saveMeetingPlan } from "./meetings.js";
 import { addWorkdir, createSession, finishSession, quoteFrom, sessionDetail, sessionMessage, workdirOptions } from "./sessions.js";
 import {
   addOptions,
@@ -188,7 +190,7 @@ async function handleRequest(req, res, store, token, clients) {
     await serveDashboard(req, res, url, store, token);
     return;
   }
-  if (url.pathname === "/api/board" || url.pathname === "/events" || url.pathname === "/api/bots" || url.pathname === "/api/bots/sync" || url.pathname === "/api/chat" || url.pathname === "/api/chat/upload" || url.pathname.startsWith("/api/chat/files/") || url.pathname === "/api/push/vapid" || url.pathname === "/api/push/subscribe" || url.pathname === "/api/push/status" || url.pathname === "/api/push/test" || url.pathname.startsWith("/api/faceid/") || url.pathname === "/api/folders" || url.pathname.startsWith("/api/folders/") || url.pathname.startsWith("/api/tasks/") || url.pathname === "/api/agents" || url.pathname === "/api/agents/options" || url.pathname === "/api/agents/remove" || url.pathname === "/api/agents/routine" || url.pathname === "/api/agents/card" || url.pathname === "/api/agents/arquetipo" || url.pathname === "/api/kit" || url.pathname.startsWith("/api/kit/") || url.pathname === "/api/retrato" || url.pathname.startsWith("/api/retrato/") || url.pathname === "/api/meetings" || url.pathname.startsWith("/api/meetings/") || url.pathname === "/api/sessions" || url.pathname.startsWith("/api/sessions/")) {
+  if (url.pathname === "/api/board" || url.pathname === "/events" || url.pathname === "/api/bots" || url.pathname === "/api/bots/sync" || url.pathname === "/api/chat" || url.pathname === "/api/chat/upload" || url.pathname.startsWith("/api/chat/files/") || url.pathname === "/api/push/vapid" || url.pathname === "/api/push/subscribe" || url.pathname === "/api/push/status" || url.pathname === "/api/push/test" || url.pathname.startsWith("/api/faceid/") || url.pathname === "/api/folders" || url.pathname.startsWith("/api/folders/") || url.pathname === "/api/shelf" || url.pathname === "/api/nudge" || url.pathname.startsWith("/api/tasks/") || url.pathname === "/api/agents" || url.pathname === "/api/agents/options" || url.pathname === "/api/agents/remove" || url.pathname === "/api/agents/routine" || url.pathname === "/api/agents/card" || url.pathname === "/api/agents/arquetipo" || url.pathname === "/api/kit" || url.pathname.startsWith("/api/kit/") || url.pathname === "/api/retrato" || url.pathname.startsWith("/api/retrato/") || url.pathname === "/api/meetings" || url.pathname.startsWith("/api/meetings/") || url.pathname === "/api/sessions" || url.pathname.startsWith("/api/sessions/")) {
     if (!requestAuthorized(req, url, token)) {
       unauthorized(res);
       return;
@@ -270,6 +272,28 @@ async function handleRequest(req, res, store, token, clients) {
     }
     if (url.pathname === "/api/folders" || url.pathname.startsWith("/api/folders/")) {
       await serveFolders(req, res, url, store);
+      return;
+    }
+    if (url.pathname === "/api/shelf" && req.method === "POST") {
+      if (!ownerBrowser(req, token)) {
+        sendJson(res, 403, { error: "owner_only", message: "Esto lo cambia solo el due\xF1o, desde su navegador." });
+        return;
+      }
+      const body = await readBody(req, 4e3) ?? {};
+      await servePanelRead(res, () => shelve(store.sql, body.id, body.action));
+      return;
+    }
+    if (url.pathname === "/api/nudge" && req.method === "GET") {
+      await servePanelRead(res, () => openThings(store));
+      return;
+    }
+    if (url.pathname === "/api/nudge" && req.method === "POST") {
+      if (!ownerBrowser(req, token)) {
+        sendJson(res, 403, { error: "owner_only", message: "Esto lo pide solo el due\xF1o, desde su navegador." });
+        return;
+      }
+      const body = await readBody(req, 4e3) ?? {};
+      await servePanelRead(res, () => nudge(store, body.id));
       return;
     }
     if (url.pathname.startsWith("/api/tasks/") && req.method === "GET") {
@@ -902,6 +926,7 @@ function sendLogin(res, wrong) {
       .lead { margin: 12px 0 0; font-size: 15px; line-height: 1.5; color: rgba(245, 245, 245, 0.74); text-align: center; }
       fieldset { margin: 36px 0 0; padding: 4px 16px 12px; border: 1px solid rgba(245, 245, 245, 0.34); border-radius: 16px; }
       legend { padding: 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(245, 245, 245, 0.74); }
+      :where(:focus-visible) { outline: 2px solid rgba(245, 245, 245, 0.6); outline-offset: 2px; }
       input { width: 100%; height: 36px; border: 0; outline: 0; background: transparent; color: #f5f5f5; font: inherit; font-size: 17px; }
       fieldset:focus-within { border-color: #f5f5f5; }
       .note { margin: 16px 0 0; padding: 14px 16px; border-radius: 16px; background: rgba(224, 168, 46, 0.14); font-size: 14px; line-height: 1.45; color: #f0cf8a; }
@@ -1014,6 +1039,13 @@ async function serveMeetings(req, res, url, store) {
     const body = await readBody(req, 2e4) ?? {};
     const id = ask[1];
     await servePanelRead(res, () => askInMeeting(store, id, { text: body.text, to: body.to, models: body.models, attachment_ids: body.attachment_ids, quote: body.quote }));
+    return;
+  }
+  const join2 = /^(meet_[a-f0-9]{16})\/join$/u.exec(rest);
+  if (req.method === "POST" && join2?.[1]) {
+    const body = await readBody(req, 4e3) ?? {};
+    const id = join2[1];
+    await servePanelRead(res, () => joinMeeting(store, id, { agent: body.agent }));
     return;
   }
   const plan = /^(meet_[a-f0-9]{16})\/(plan|approve)$/u.exec(rest);

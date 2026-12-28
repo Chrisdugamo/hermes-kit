@@ -39,7 +39,7 @@ Sin Grok Bot también sirve: abrí la IA vos y decile «revisá Hermes».
 
 - **Tus datos son tuyos.** Tu Hermes corre en tu cuenta, con tu base. Nadie más lo ve, ni quien hizo este kit.
 - **Claude aprende cómo te gusta trabajar.** Cada semana repasa lo que le pediste a tu equipo y anota cómo sos,
-  tus gustos y en qué van tus proyectos en «Mi arquetipo», en el menú. Solo lo ven vos y Claude. Tocá una línea para corregirla o quitarla.
+  tus gustos y en qué van tus proyectos en «Mi arquetipo», en el menú (en el teléfono, dentro del botón de ajustes). Solo lo ven vos y Claude. Tocá una línea para corregirla o quitarla.
 - **Actualizar.** Cuando hay una versión nueva, tu Hermes te avisa en el menú. «Actualizar» abre tu copia en GitHub:
   tocá **Run workflow** y en un par de minutos la tenés. Tus agentes, conversaciones y conexiones quedan como están.
 - **¿Una IA no te deja agregar conectores?** Pasa según el plan o el país. En ese caso el asistente te ofrece «Copiar y

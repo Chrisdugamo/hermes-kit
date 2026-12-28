@@ -243,7 +243,7 @@ async function sessionMessage(store, taskId, input) {
     // A Grok agent gets which card it is about; Claude reads the session (and the quote) from get_chat.
     notice: isManagerName(to) ? void 0 : `Sobre la tarea \xAB${task.title}\xBB (${task.id}): ${withQuote(text, quote)}`
   });
-  return { message: sent.message, to: sent.to };
+  return { message: sent.message, to: sent.to, notified: sent.notified };
 }
 function quoteFrom(raw) {
   if (!raw || typeof raw !== "object") return null;

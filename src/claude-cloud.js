@@ -110,11 +110,13 @@ async function wakeClaude(store, wake, options = {}) {
   const card = wake.consulta_id ?? wake.request_id;
   if (card && await isWatched(store.sql, card, options.nowMs)) return { ok: true, status: 208 };
   if (isRepeat(wake, options.nowMs ?? Date.now())) return { ok: true, status: 208 };
-  return askWaker(
+  const sent = await askWaker(
     store,
     { agent: MANAGER_LABEL, why: whyClaude(wake), subject: wake.message_id != null ? `chat:${wake.message_id}` : `task:${card ?? ""}`, model: options.model },
     { env: options.env, fetchImpl: options.fetchImpl, ...options.nowMs === void 0 ? {} : { now: new Date(options.nowMs) } }
   );
+  if (!sent?.ok && wake.request_id) lastWakeByCard.delete(wake.request_id);
+  return sent;
 }
 async function wakeOnAnswer(store, task, from, text, options = {}) {
   if (!task.consulta_id) {

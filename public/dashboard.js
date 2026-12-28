@@ -121,7 +121,7 @@ const _rows = [
   ["Nota de relevo", "Elon Bot \xB7 urgent", "Revisi\xF3n", "go"],
   ["Esperando un secreto", "Agenda \xB7 normal", "Bloqueada", ""]
 ].map(([title, meta, pill, go]) => `<div class="row"><span><strong>${title}</strong><span>${meta}</span></span><em class="pill ${go}"><i></i><span class="label">${pill}</span></em></div>`).join("");
-const tabsFor = (count) => `<nav class="tabs" aria-label="Secciones"><button class="on" aria-label="Tablero">\u25CF</button><button aria-label="Chat">${ball(22, "#f5f5f5", false)}${count > 0 ? `<span class="badge">${count}</span>` : ""}</button><button aria-label="Tareas">\u2261</button></nav>`;
+const tabsFor = (count) => `<nav class="tabs" aria-label="Secciones"><button class="on" aria-label="C\xF3mo va todo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12H7l3-8 4.5 16 3-8h4"/></svg></button><button aria-label="Chat">${ball(22, "#f5f5f5", false)}${count > 0 ? `<span class="badge">${count}</span>` : ""}</button><button aria-label="Tareas">\u2261</button></nav>`;
 const tabs = tabsFor(1);
 const header = (counts) => `<header class="bar"><button class="round" aria-label="Men\xFA">\u2261</button><h1 class="title-pill">Hermes</h1><span class="live-pill" data-live="on" role="status"><i></i><span class="live-word">Activo</span></span></header><p class="counts">${counts}</p>`;
 let linkSeq = 0;
@@ -939,7 +939,7 @@ function lineInk(name) {
   if (key === "grok") return "#f5f5f5";
   if (botKinds[key] === "dot") return "#e08be6";
   if (botKinds[key] === "codex") return "#8f9bff";
-  if (botKinds[key] === "gemini") return "#8ab4f8";
+  if (botKinds[key] === "gemini") return "#b9b9be";
   if (botKinds[key] === "chatgpt") return "#d5dbe3";
   const tint = String(botTints[key] || "").toLowerCase();
   if (tint === "black") return "#f5f5f5";
@@ -1009,12 +1009,14 @@ function expedienteHTML(exp, done) {
   const row = steps.map(([label, how]) => `<li class="${how}"><i aria-hidden="true">${EXP_MARK[how]}</i>${label}<span class="sr">: ${EXP_WORD[how]}</span></li>`).join("");
   const now = done ? null : steps.find(([, how]) => how === "bad") || steps.find(([, how]) => how === "wait") || steps.find(([, how]) => how === "");
   const files = exp.files || [];
-  const shots = files.slice(0, 3).map((file) => /^image\/(png|jpeg|webp|gif)$/.test(file.mime || "") ? `<a class="exp-shot" href="${quote(file.url)}" target="_blank" rel="noopener"><img src="${quote(file.url)}" alt="${quote(file.name)}" loading="lazy" /></a>` : `<a class="exp-doc" href="${quote(file.url)}" target="_blank" rel="noopener"><span aria-hidden="true">\u25A4</span> ${escapeHtml(file.name)}</a>`).join("");
+  const shots = files.slice(0, 3).map((file) => /^image\/(png|jpeg|webp|gif)$/.test(file.mime || "") ? `<a class="exp-shot" href="${quote(file.url)}" target="_blank" rel="noopener" data-mime="${quote(file.mime)}" data-name="${quote(file.name)}"><img src="${quote(file.url)}" alt="${quote(file.name)}" loading="lazy" /></a>` : `<a class="exp-doc" href="${quote(file.url)}" target="_blank" rel="noopener" data-mime="${quote(file.mime)}" data-name="${quote(file.name)}"><span aria-hidden="true">\u25A4</span> ${escapeHtml(file.name)}</a>`).join("");
   const more = files.length > 3 ? `<span class="exp-more">+${files.length - 3}</span>` : "";
   return `<ol class="exp-steps" aria-label="Pasos del pedido">${row}</ol>${now ? `<p class="exp-now ${now[1]}">${escapeHtml(now[2])}</p>` : ""}${shots ? `<div class="exp-files">${shots}${more}</div>` : ""}`;
 }
 document.addEventListener("click", (event) => {
-  if (event.target.closest?.(".exp-files a")) event.stopPropagation();
+  if (!event.target.closest?.(".exp-files a")) return;
+  event.stopPropagation();
+  window.hermes?.openFile(event);
 }, true);
 const liveCardHTML = (job) => `<article class="kcard" ${job.id ? `id="${job.id}"` : ""} data-col="${job.col}" data-who="${quote(job.who)}"><strong>${escapeHtml(job.title)}</strong>${job.blocked ? '<em class="flag">Bloqueada</em>' : ""}<div class="own"><span class="who">${avatarFor(job.who, 16, false, "still") || mini(job.who)} ${escapeHtml(job.who === "claude" ? "Claude" : job.who)}</span><span>${escapeHtml(job.pri)}</span></div>${expedienteHTML(job.exp, job.done)}${job.reply ? `<p class="reply"><i class="check" aria-hidden="true">\u2713</i><span>${escapeHtml(job.reply)}</span></p>` : ""}</article>`;
 function captureKanban(root) {
@@ -1409,6 +1411,7 @@ function bindMenu() {
   if (tabButtons[0]) tabButtons[0].onclick = () => {
     document.body.dataset.view = "stage";
     document.querySelector("#stage-app")?.scrollTo({ top: 0, behavior: "smooth" });
+    if (!DEMO) window.hermes?.openPulse();
   };
   if (tabButtons[1]) tabButtons[1].onclick = () => showChat();
   if (tabButtons[2]) tabButtons[2].onclick = () => {
@@ -1471,7 +1474,7 @@ function paintChatReply(root) {
   if (!chatReply || !input) return;
   const bar = document.createElement("div");
   bar.className = "hv-replying chat-replying";
-  bar.innerHTML = `<span><b>Respondiendo a ${escapeHtml(chatReply.author)}</b><span>${escapeHtml(chatReply.text)}</span></span><button type="button" aria-label="No responder a esa burbuja">\xD7</button>`;
+  bar.innerHTML = `${window.hermes?.replyIcon || ""}<span><b>Respondiendo a ${escapeHtml(chatReply.author)}</b><span>${escapeHtml(chatReply.text)}</span></span><button type="button" aria-label="No responder a esa burbuja">\xD7</button>`;
   bar.querySelector("button").addEventListener("click", () => {
     chatReply = null;
     bar.remove();
@@ -1569,7 +1572,7 @@ function threadHTML(messages, paintedId) {
     if (!who.mine) {
       ref = `m${message.id}`;
       chatQuotables[ref] = { author: who.name, text: message.text || "Archivo adjunto", ref };
-      reply = `<button type="button" class="bub-reply" data-reply="${ref}" aria-label="Responder a ${quote(who.name)}">\u21A9</button>`;
+      reply = `<button type="button" class="bub-reply" data-reply="${ref}" aria-label="Responder a ${quote(who.name)}">${window.hermes?.replyIcon || ""}</button>`;
     }
     html += `<div class="bub${fresh}${text || quoted ? "" : " only-files"}"${ref ? ` data-ref="${ref}"` : ""}>${quoted}${text ? `<span class="said-text">${text}</span>` : ""}${filesHTML(message)}${reply}</div>`;
     if (!who.mine && message.choices?.length && window.hermes?.choicesHTML) {

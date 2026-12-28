@@ -148,6 +148,21 @@ ${meeting ? personal(more ? MEETING_MORE_RULES : MEETING_RULES) : CONSULTA_RULES
     tasks
   };
 }
+async function joinConsulta(store, consultaId, agent) {
+  const first = await store.sql.one("SELECT id FROM tasks WHERE consulta_id = ? ORDER BY created_at ASC, id ASC LIMIT 1", [consultaId]);
+  if (!first) throw new BoardError("not_found", `No existe la consulta ${consultaId}.`);
+  const like = (await store.getTask(first.id)).task;
+  const { task } = await store.createTask({
+    title: like.title,
+    objective: like.objective,
+    context: like.context || void 0,
+    done_criteria: like.done_criteria ?? "",
+    assignee: agent,
+    requested_by: like.requested_by ?? "claude",
+    consulta_id: consultaId
+  });
+  return task;
+}
 function onlyRepeats(bubble, full) {
   const flat = (text) => text.replace(/\s+/gu, " ").trim();
   return flat(full).startsWith(flat(bubble).replace(/^Bloqueado en «.*?»: /u, "").replace(/…$/u, "").trim());
@@ -208,6 +223,7 @@ export {
   consultaAnswers,
   consultasOnly,
   findMember,
+  joinConsulta,
   onlyRepeats,
   openConsulta,
   setAgentRole,

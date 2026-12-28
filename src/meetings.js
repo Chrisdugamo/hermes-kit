@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { listKitAgents, normalizeBotName } from "./bots.js";
 import { notifyCards } from "./agent-notify.js";
-import { chatFromOwner, filesToSend } from "./chat-route.js";
+import { chatFromOwner, filesToSend, withQuote } from "./chat-route.js";
 import { wakeForChat } from "./claude-cloud.js";
 import { isDot, loadDot } from "./dot.js";
 import { BoardError } from "./errors.js";
@@ -9,10 +9,10 @@ import { filesHandedOver } from "./expediente.js";
 import { withoutFileLinks } from "./files.js";
 import { isManagerName, MANAGER_KEY, MANAGER_LABEL } from "./manager.js";
 import { modelLabel, modelsFor, pickModels } from "./meeting-models.js";
-import { addRound, insertMeeting, readMeeting, savePlans, updateMeeting } from "./meeting-rows.js";
+import { addRound, addSeat, insertMeeting, readMeeting, savePlans, updateMeeting } from "./meeting-rows.js";
 import { notifyAll } from "./push.js";
-import { createSession } from "./sessions.js";
-import { closeConsulta, consultaAnswers, findMember, openConsulta, teamDirectory } from "./team.js";
+import { createSession, quoteFrom } from "./sessions.js";
+import { closeConsulta, consultaAnswers, findMember, joinConsulta, openConsulta, teamDirectory } from "./team.js";
 import { ownerName, perfil } from "./perfil.js";
 const MEETING_TOPIC_MAX = 2e3;
 const MEETING_AGENTS_MAX = 8;
@@ -183,13 +183,14 @@ async function askInMeeting(store, id, input, now = /* @__PURE__ */ new Date()) 
   const models = pickModels(meeting.models, input.models, (await meetingSeats(store)).filter((seat) => table.includes(seat.agent)));
   const others = to.filter((agent) => !isManagerName(agent));
   const forClaude = others.length < to.length;
-  const quote = input.quote && typeof input.quote === "object" ? input.quote : null;
+  const quote = quoteFrom(input.quote);
   const message = await store.addChat({ author: "owner", agent: forClaude ? MANAGER_LABEL : TABLE, text, attachmentIds, meetingId: meeting.id, quote });
   const sending = await filesToSend(store, message.attachments.map((file) => file.id));
   let opened = null;
   if (others.length) {
     opened = await openConsulta(store, loadDot(), {
-      question: text,
+      // As it was kept: short. Without it an AI would not know what he is answering.
+      question: withQuote(text, message.quote),
       agents: others,
       title: text,
       context: [soFar(detail), sending.lines].filter(Boolean).join("\n\n"),
@@ -202,6 +203,24 @@ async function askInMeeting(store, id, input, now = /* @__PURE__ */ new Date()) 
     opened && notifyCards(store, opened.tasks, MANAGER_KEY, opened.consulta_id, { models: labelsOf(models), attachments: sending.attachments }),
     forClaude && wakeForChat(store, message, { model: modelLabel(models[MANAGER_LABEL]) })
   ]);
+  return meetingDetail(store, meeting.id);
+}
+async function joinMeeting(store, id, input, now = /* @__PURE__ */ new Date()) {
+  const name = String(input.agent ?? "").trim();
+  if (!name) throw new BoardError("invalid_input", "Eleg\xED a qui\xE9n agregar.");
+  const before = await mustMeeting(store, id);
+  if (isManagerName(name)) throw new BoardError("invalid_input", `${MANAGER_LABEL} ya est\xE1 en la mesa: la dirige.`);
+  const { agent } = await findMember(store, loadDot(), name, { allowConsultasOnly: false });
+  const { meeting, added } = await addSeat(store.sql, before.id, agent, MEETING_AGENTS_MAX, now.toISOString());
+  if (!meeting) throw new BoardError("not_found", "Esa reuni\xF3n no existe.");
+  if (!added) {
+    throw new BoardError("invalid_input", meeting.agents.includes(agent) ? `${agent} ya est\xE1 en la mesa.` : `Hasta ${MEETING_AGENTS_MAX} IAs por reuni\xF3n, adem\xE1s de ${MANAGER_LABEL}.`);
+  }
+  if (meeting.status === "investigando" && meeting.consulta_id) {
+    const task = await joinConsulta(store, meeting.consulta_id, agent);
+    const { attachments } = await filesToSend(store, meeting.files);
+    await notifyCards(store, [task], MANAGER_KEY, meeting.consulta_id, { models: labelsOf(meeting.models), attachments });
+  }
   return meetingDetail(store, meeting.id);
 }
 function labelsOf(models) {
@@ -381,6 +400,7 @@ export {
   askInMeeting,
   callMeeting,
   chooseMeetingOption,
+  joinMeeting,
   meetingDetail,
   meetingSeats,
   postMeetingOptions,

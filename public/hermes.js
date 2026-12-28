@@ -62,6 +62,7 @@
     chevron: '<svg class="hs-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
     more: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
     folder: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 12v5M9.5 14.5h5"/></svg>',
+    files: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5h6l2 2.5h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
     meet: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="12" rx="6" ry="4"/><circle cx="12" cy="4.2" r="1.7"/><circle cx="12" cy="19.8" r="1.7"/><circle cx="3.6" cy="12" r="1.7"/><circle cx="20.4" cy="12" r="1.7"/></svg>',
     addAgent: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="3.6"/><path d="M3.5 20c.6-3.6 3.2-5.6 6.5-5.6 1.6 0 3 .4 4.1 1.2"/><path d="M18.5 14v6M15.5 17h6"/></svg>',
     link: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5"/><path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 17v4"/></svg>',
@@ -70,13 +71,15 @@
     send: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
     check: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
     clip: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.8 17a1.7 1.7 0 0 1-2.4-2.4l7.6-7.5"/></svg>',
-    reply: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v4"/></svg>',
+    reply: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M10.2 5.2v3.6c6.2.5 9.9 4 10.6 9.6-2.3-3-5.6-4.4-10.6-4.4v3.8L3.2 11.5z"/></svg>',
     dir: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
     laptop: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
     cloud: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 9.5a4 4 0 0 1-.5 8.5z"/></svg>',
     tray: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h5l1 2h4l1-2h5"/></svg>',
     me: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7.5L19 8v11a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 19V4.5a1 1 0 0 1 1-1z"/><circle cx="12.5" cy="11" r="1.9"/><path d="M9.3 16.8c.4-1.8 1.6-2.8 3.2-2.8s2.8 1 3.2 2.8"/></svg>',
     bell: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5a6 6 0 0 1 12 0c0 4.2 1.6 5.6 2 6.5H4c.4-.9 2-2.3 2-6.5z"/><path d="M10 19.5a2.2 2.2 0 0 0 4 0"/></svg>',
+    pen: '<svg class="hs-pen" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5H7A2.5 2.5 0 0 0 4.500 7v10A2.500 2.500 0 0 0 7 19.500h10a2.500 2.500 0 0 0 2.500-2.500v-5"/><path d="M18.200 3.800a1.900 1.900 0 0 1 2.700 2.700L13 14.400l-3.500.8.8-3.500z"/></svg>',
+    gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.100"/><path d="M19.400 15a1.650 1.650 0 0 0 .33 1.820l.06.06a2 2 0 1 1-2.830 2.830l-.06-.06a1.650 1.650 0 0 0-2.800 1.170V21a2 2 0 1 1-4 0v-.09A1.650 1.650 0 0 0 7.100 19.650l-.06.06a2 2 0 1 1-2.830-2.830l.06-.06A1.650 1.650 0 0 0 3.090 14H3a2 2 0 1 1 0-4h.09A1.650 1.650 0 0 0 4.350 7.100l-.06-.06a2 2 0 1 1 2.830-2.830l.06.06A1.650 1.650 0 0 0 10 3.090V3a2 2 0 1 1 4 0v.09a1.650 1.650 0 0 0 2.800 1.170l.06-.06a2 2 0 1 1 2.830 2.830l-.06.06A1.650 1.650 0 0 0 20.910 10H21a2 2 0 1 1 0 4h-.09a1.650 1.650 0 0 0-1.510 1z"/></svg>',
     close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
     pencil: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>'
@@ -194,25 +197,30 @@
   document.body.append(session, meetScreen, nsScreen, naScreen, kitScreen, meScreen, ficha, pop);
   document.body.classList.add("hermes");
   side.innerHTML = `
-    <div class="hs-top">
+    <div class="hs-scroll"><div class="hs-top">
       <div class="hs-brand"><span class="hs-mark">${ICON.mark}</span><span class="hs-name">Hermes</span>
         <button type="button" class="hs-icon hs-hide" aria-label="Cerrar el men\xFA">${ICON.close}</button></div>
-      <button type="button" class="hs-item hs-new-session" data-go="new-session">${ICON.plus}<span>Nueva sesi\xF3n</span></button>
+      <button type="button" class="hs-item hs-new-session" data-go="new-session">${ICON.plus}${ICON.pen}<span>Nueva sesi\xF3n</span></button>
       <button type="button" class="hs-item" data-go="stage">${ICON.team}<span>Equipo y tablero</span></button>
       <button type="button" class="hs-item" data-go="chat">${ICON.chat}<span>Chat</span><b class="hs-badge" hidden></b></button>
       <button type="button" class="hs-item" data-go="meeting">${ICON.meet}<span>Reuni\xF3n</span></button>
       <button type="button" class="hs-item" data-go="new-agent">${ICON.addAgent}<span>Nuevo agente</span></button>
       <button type="button" class="hs-item" data-go="kit">${ICON.link}<span>Conectar tus IAs</span></button>
-      <label class="hs-search">${ICON.search}<input type="search" placeholder="Buscar sesiones" aria-label="Buscar sesiones" autocomplete="off" /></label>
+      <label class="hs-search">${ICON.search}<input type="search" placeholder="Buscar" aria-label="Buscar sesiones y reuniones" autocomplete="off" /></label>
     </div>
-    <div class="hs-list"></div>
+    <div class="hs-list"></div></div>
+    <button type="button" class="hs-gear" aria-label="Ajustes" aria-haspopup="menu">${ICON.gear}</button>
     <div class="hs-news" hidden></div>
     <div class="hs-foot"><button type="button" class="hs-item" data-go="me">${ICON.me}<span>Mi arquetipo</span></button><button type="button" class="hs-item" data-go="push">${ICON.bell}<span>Avisos y Face ID</span></button></div>`;
   const list = side.querySelector(".hs-list");
   const search = side.querySelector(".hs-search input");
+  const shelf = { ids: null, gone: /* @__PURE__ */ new Set() };
+  const archived = () => new Set(shelf.ids || bridge()?.snapshot()?.archived || []);
+  const isGone = (id) => shelf.gone.has(id);
   function sessionsBySection() {
+    const away = archived();
     const inMeetings = new Set((bridge()?.snapshot()?.meetings || []).flatMap((row) => row.consultas || [row.consulta_id]).filter(Boolean));
-    const tasks = [...bridge()?.snapshot()?.tasks || []].filter((task) => !task.consulta_id || !inMeetings.has(task.consulta_id)).sort((a, b) => lively(b) - lively(a));
+    const tasks = [...bridge()?.snapshot()?.tasks || []].filter((task) => !isGone(task.id) && !away.has(task.id) && (!task.consulta_id || !inMeetings.has(task.consulta_id))).sort((a, b) => lively(b) - lively(a));
     const query = plain(state.query).trim();
     const hits = query ? tasks.filter((task) => plain(task.title).includes(query)) : tasks;
     const groups = new Map(state.folders.map((folder) => [folder.id, []]));
@@ -226,18 +234,19 @@
   function lively(task) {
     return Math.max(freshness(task), Date.parse(activity.get(task.id)?.last_at || "") || 0);
   }
+  const CAN_DRAG = matchMedia("(hover: hover)").matches;
   function rowHTML(task) {
     const act = activity.get(task.id);
     const fresh = act && act.last_author !== "owner" && act.last_id > (seen[task.id] || 0) && state.current !== task.id;
     const [word, tone] = fresh ? ["Mensaje nuevo", "st-new"] : STATUS[task.status] || STATUS.open;
     const faces = crew(task).slice(0, 3).map((name) => `<span class="hs-face" title="${esc(label(name))}">${figure(name, 18)}</span>`).join("");
     const on = state.current === task.id ? " on" : "";
-    return `<div class="hs-row${on}" draggable="true" data-task="${esc(task.id)}">
+    return `<div class="hs-row${on}" draggable="${CAN_DRAG}" data-task="${esc(task.id)}">
       <button type="button" class="hs-open" data-task="${esc(task.id)}" ${on ? 'aria-current="page"' : ""}>
         <span class="hs-faces">${faces}</span><span class="hs-title">${esc(task.title)}</span>
         <span class="hs-dot ${tone}" role="img" aria-label="${word}" title="${word}"></span>
       </button>
-      <button type="button" class="hs-icon hs-more" data-move="${esc(task.id)}" aria-label="Mover \xAB${esc(task.title)}\xBB">${ICON.more}</button>
+      <button type="button" class="hs-icon hs-more" data-options="${esc(task.id)}" aria-label="Opciones de \xAB${esc(task.title)}\xBB">${ICON.more}</button>
     </div>`;
   }
   function sectionHTML(id, name, tasks) {
@@ -266,21 +275,37 @@
     const tasks = bridge()?.snapshot()?.tasks || [];
     return opened.every((id) => tasks.find((task) => task.id === id)?.status === "done") ? ["Lista", "st-done"] : ["En marcha", "st-work"];
   }
+  function meetingRowHTML(row) {
+    const [word, tone] = meetStatus(row);
+    const faces = ["Claude", ...row.agents].slice(0, 3).map((name) => `<span class="hs-face" title="${esc(label(name))}">${figure(name, 18)}</span>`).join("");
+    const on = meet.id === row.id && document.body.dataset.view === "meeting" ? " on" : "";
+    return `<div class="hs-row${on}"><button type="button" class="hs-open" data-meeting="${esc(row.id)}" ${on ? 'aria-current="page"' : ""}>
+      <span class="hs-faces">${faces}</span><span class="hs-title">${esc(row.topic)}</span>
+      <span class="hs-dot ${tone}" role="img" aria-label="${word}" title="${word}"></span></button>
+      <button type="button" class="hs-icon hs-more" data-options="${esc(row.id)}" aria-label="Opciones de la reuni\xF3n \xAB${esc(row.topic)}\xBB">${ICON.more}</button></div>`;
+  }
+  function shelfHTML() {
+    const { tasks = [], meetings = [] } = bridge()?.snapshot() || {};
+    const query = plain(state.query).trim();
+    const rows = [...archived()].filter((id) => !isGone(id)).map((id) => {
+      const meeting = meetings.find((row) => row.id === id);
+      const task = meeting ? null : tasks.find((row) => row.id === id);
+      return { name: meeting?.topic || task?.title, html: meeting ? () => meetingRowHTML(meeting) : () => rowHTML(task) };
+    }).filter((row) => row.name && (!query || plain(row.name).includes(query)));
+    if (!rows.length) return "";
+    const open = Boolean(query) || state.folded.has("shelf-open");
+    return `<section class="hs-section shelf${open ? "" : " folded"}"><div class="hs-head"><button type="button" class="hs-fold" data-fold="shelf-open" aria-expanded="${open}">${ICON.chevron}<span class="hs-fname">Archivadas</span><span class="hs-count">${rows.length}</span></button></div>
+      ${open ? `<div class="hs-rows">${rows.map((row) => row.html()).join("")}</div>` : ""}</section>`;
+  }
   function meetingsHTML() {
-    const meetings = bridge()?.snapshot()?.meetings || [];
+    const away = archived();
+    const meetings = (bridge()?.snapshot()?.meetings || []).filter((row) => !isGone(row.id) && !away.has(row.id));
     const query = plain(state.query).trim();
     const hits = query ? meetings.filter((row) => plain(row.topic).includes(query)) : meetings;
     if (!hits.length) return "";
     const folded = !query && state.folded.has("meetings");
     const shown = query || state.everything.has("meetings") ? hits : hits.slice(0, 4);
-    const rows = shown.map((row) => {
-      const [word, tone] = meetStatus(row);
-      const faces = ["Claude", ...row.agents].slice(0, 3).map((name) => `<span class="hs-face" title="${esc(label(name))}">${figure(name, 18)}</span>`).join("");
-      const on = meet.id === row.id && document.body.dataset.view === "meeting" ? " on" : "";
-      return `<div class="hs-row${on}"><button type="button" class="hs-open" data-meeting="${esc(row.id)}" ${on ? 'aria-current="page"' : ""}>
-          <span class="hs-faces">${faces}</span><span class="hs-title">${esc(row.topic)}</span>
-          <span class="hs-dot ${tone}" role="img" aria-label="${word}" title="${word}"></span></button></div>`;
-    }).join("");
+    const rows = shown.map(meetingRowHTML).join("");
     const rest = hits.length - shown.length;
     return `<section class="hs-section${folded ? " folded" : ""}"><div class="hs-head"><button type="button" class="hs-fold" data-fold="meetings" aria-expanded="${!folded}">${ICON.chevron}<span class="hs-fname">Reuniones</span><span class="hs-count">${hits.length}</span></button></div>
       ${folded ? "" : `<div class="hs-rows">${rows}${rest > 0 ? `<button type="button" class="hs-showall" data-all="meetings">Ver ${rest} m\xE1s</button>` : ""}</div>`}</section>`;
@@ -290,9 +315,10 @@
     const groups = sessionsBySection();
     const sections = [meetingsHTML(), ...state.folders.map((folder) => sectionHTML(folder.id, folder.name, groups.get(folder.id) || []))];
     sections.push(sectionHTML(NONE, "Sin carpeta", groups.get(NONE) || []));
+    const put = shelfHTML();
     const add = state.adding ? '<input class="hs-new" placeholder="Nombre de la carpeta" aria-label="Nombre de la carpeta nueva" maxlength="60" />' : `<button type="button" class="hs-add">${ICON.folder}<span>Nueva carpeta</span></button>`;
     const keep = list.scrollTop;
-    list.innerHTML = `${sections.join("")}${add}`;
+    list.innerHTML = `${sections.join("")}${add}${put}`;
     list.scrollTop = keep;
     const field = list.querySelector(".hs-new, .hs-rename");
     if (field) {
@@ -343,7 +369,8 @@
     changeFolders("/api/folders/place", { method: "POST", body: { task_id: taskId, folder_id: folderId === NONE ? null : folderId } }, "No pude mover la sesi\xF3n.");
   }
   function openMenu(anchor, items) {
-    pop.innerHTML = items.map((item, index) => item.head ? `<p class="hp-head">${esc(item.head)}</p>` : `<button type="button" role="menuitem" data-i="${index}" class="${item.danger ? "danger" : ""}${item.on ? " on" : ""}"${item.disabled ? " disabled" : ""}>${esc(item.text)}${item.note ? `<small>${esc(item.note)}</small>` : ""}</button>`).join("");
+    const born = Date.now();
+    pop.innerHTML = items.map((item, index) => item.head ? `<p class="hp-head">${esc(item.head)}</p>` : item.ask ? `<p class="hp-ask">${esc(item.ask)}<small>${esc(item.note)}</small></p>` : `<button type="button" role="menuitem" data-i="${index}" class="${item.danger ? "danger" : ""}${item.on ? " on" : ""}"${item.disabled ? " disabled" : ""}>${esc(item.text)}${item.note ? `<small>${esc(item.note)}</small>` : ""}</button>`).join("");
     pop.hidden = false;
     const box = anchor.getBoundingClientRect();
     const width = pop.offsetWidth;
@@ -353,10 +380,11 @@
     pop.onclick = (event) => {
       const button = event.target.closest("button[data-i]");
       if (!button) return;
+      if (items[0]?.ask && Date.now() - born < 400) return;
       closeMenu();
       items[Number(button.dataset.i)].act();
     };
-    pop.querySelector("button")?.focus();
+    (items[0]?.ask ? pop.querySelector("button:last-of-type") : pop.querySelector("button"))?.focus();
   }
   function closeMenu() {
     pop.hidden = true;
@@ -370,6 +398,170 @@
     if (!pop.hidden) closeMenu();
     else if (!ficha.hidden) closeCard();
     else if (document.body.classList.contains("hermes-drawer")) toggleDrawer(false);
+  });
+  const pulse = document.createElement("dialog");
+  pulse.className = "hermes-pulse";
+  pulse.setAttribute("aria-labelledby", "hu-title");
+  document.body.append(pulse);
+  const pulseState = { items: null, busy: "", note: "", failed: /* @__PURE__ */ new Map() };
+  const PULSE_WORD = { open: "Sin empezar", working: "En curso", blocked: "Bloqueada", review: "Falta revisar", yours: "Te toca a vos" };
+  function nameList(names) {
+    const short = names.map(label);
+    return short.length < 2 ? short.join("") : `${short.slice(0, -1).join(", ")} y ${short.at(-1)}`;
+  }
+  function paintPulse() {
+    const { items, busy, note, failed } = pulseState;
+    const rest = (items || []).filter((item) => item.state !== "yours");
+    const free = rest.filter((item) => !item.nudged_at);
+    const rows = (items || []).map((item) => {
+      const yours = item.state === "yours";
+      const line = yours ? item.kind === "meeting" ? "Eleg\xED una opci\xF3n" : "Ya est\xE1 entregada: revisala" : `${nameList(item.waiting_for)} \xB7 ${ago(item.since)}`;
+      const action = yours ? `<button type="button" class="hu-ask" data-open="${esc(item.id)}">Abrir</button>` : item.nudged_at ? `<span class="hu-asked">${ICON.check}<span>Preguntado</span></span>` : `<button type="button" class="hu-ask" data-ask="${esc(item.id)}"${busy ? " disabled" : ""}>${busy === item.id ? "Enviando\u2026" : "Preguntar"}</button>`;
+      const main = `<b>${esc(item.title)}</b><small><i class="hu-${item.state}">${PULSE_WORD[item.state]}</i> \xB7 ${esc(line)}</small>${failed.has(item.id) ? `<small class="hu-fail">${esc(failed.get(item.id))}</small>` : ""}`;
+      return `<li>${item.kind === "consulta" ? `<div class="hu-main">${main}</div>` : `<button type="button" class="hu-main" data-open="${esc(item.id)}">${main}</button>`}${action}</li>`;
+    }).join("");
+    const body = !items ? `<p class="hu-empty">${esc(note || "Mirando qu\xE9 queda abierto\u2026")}</p>` : items.length === 0 ? '<p class="hu-empty">Todo al d\xEDa: no queda nada abierto.</p>' : `<ul>${rows}</ul>`;
+    const keep = pulse.querySelector("ul")?.scrollTop || 0;
+    pulse.innerHTML = `<div class="hu-card">
+      <header><h2 id="hu-title">C\xF3mo va todo</h2><button type="button" class="hu-close" aria-label="Cerrar">${ICON.close}</button></header>
+      ${body}
+      <p class="hu-note" role="status">${items ? esc(note) : ""}</p>
+      ${free.length > 1 ? `<button type="button" class="hu-all"${busy ? " disabled" : ""}>${busy === "all" ? "Preguntando\u2026" : `Preguntar por las ${free.length}`}</button>` : ""}
+    </div>`;
+    const scroller = pulse.querySelector("ul");
+    if (scroller) scroller.scrollTop = keep;
+  }
+  async function openPulse() {
+    Object.assign(pulseState, { items: null, busy: "", note: "", failed: /* @__PURE__ */ new Map() });
+    paintPulse();
+    if (!pulse.open) pulse.showModal();
+    try {
+      pulseState.items = (await api("/api/nudge")).items || [];
+    } catch (error) {
+      pulseState.note = error.message;
+    }
+    paintPulse();
+  }
+  async function pushPulse(id) {
+    if (pulseState.busy) return;
+    Object.assign(pulseState, { busy: id || "all", note: "", failed: /* @__PURE__ */ new Map() });
+    paintPulse();
+    try {
+      const data = await api("/api/nudge", { method: "POST", body: id ? { id } : {} });
+      const results = data.results || [];
+      const later = results.filter((row) => row.told === null).length;
+      const sent = results.filter((row) => row.told === true).length;
+      pulseState.items = data.items || [];
+      pulseState.failed = new Map(results.filter((row) => row.told === false).map((row) => [row.id, row.note || "El aviso no sali\xF3. Prob\xE1 de nuevo."]));
+      pulseState.note = [
+        sent ? "Listo, ya les lleg\xF3. Te contestan en cada sesi\xF3n o reuni\xF3n." : "",
+        later ? `${later === 1 ? "Una lo ve" : `${later} lo ven`} cuando su IA entre a Hermes.` : ""
+      ].filter(Boolean).join(" ");
+    } catch (error) {
+      pulseState.note = error.message;
+    }
+    pulseState.busy = "";
+    paintPulse();
+  }
+  pulse.addEventListener("click", (event) => {
+    if (event.target === pulse || event.target.closest(".hu-close")) return pulse.close();
+    const ask = event.target.closest("[data-ask]");
+    if (ask) return pushPulse(ask.dataset.ask);
+    if (event.target.closest(".hu-all")) return pushPulse("");
+    const open = event.target.closest("[data-open]")?.dataset.open;
+    if (!open) return void 0;
+    pulse.close();
+    return open.startsWith("meet_") ? showMeeting(open) : showSession(open);
+  });
+  function rowOf(id) {
+    const open = [...list.querySelectorAll(".hs-open")].find((el) => (el.dataset.task || el.dataset.meeting) === id);
+    return open?.closest(".hs-row") || list;
+  }
+  async function putAway(id, action) {
+    try {
+      const data = await api("/api/shelf", { method: "POST", body: { id, action } });
+      shelf.ids = data.archived || [];
+      if (action === "delete") shelf.gone.add(id);
+      const open = state.current === id || meet.id === id;
+      if (open && action !== "restore") {
+        leaveSession();
+        leaveMeeting();
+        bridge()?.showStage();
+      }
+    } catch (error) {
+      window.alert(`${{ archive: "No pude archivarla.", restore: "No pude sacarla del archivo.", delete: "No pude eliminarla." }[action]} ${error.message}`);
+    }
+    paintSide();
+  }
+  function askDelete(id) {
+    const meeting = id.startsWith("meet_");
+    openMenu(rowOf(id), [
+      {
+        ask: meeting ? "\xBFEliminar esta reuni\xF3n?" : "\xBFEliminar esta sesi\xF3n?",
+        note: meeting ? "Se borran sus mensajes, respuestas y archivos. No se puede deshacer. Las sesiones que abri\xF3 se quedan." : "Se borran sus mensajes y archivos. No se puede deshacer."
+      },
+      { text: "S\xED, eliminar para siempre", danger: true, act: () => putAway(id, "delete") },
+      { text: "Cancelar", act: () => {
+      } }
+    ]);
+  }
+  function askFolder(id) {
+    const here = state.places[id] || NONE;
+    openMenu(rowOf(id), [
+      { head: "Mover a" },
+      ...state.folders.map((folder) => ({ text: folder.name, on: here === folder.id, act: () => place(id, folder.id) })),
+      { text: "Sin carpeta", on: here === NONE, act: () => place(id, NONE) },
+      ...state.folders.length ? [] : [{ text: "Nueva carpeta\u2026", act: () => {
+        state.adding = true;
+        paintSide();
+      } }]
+    ]);
+  }
+  function openOptions(id) {
+    const away = archived().has(id);
+    openMenu(rowOf(id), [
+      away ? { text: "Sacar del archivo", act: () => putAway(id, "restore") } : { text: "Archivar", act: () => putAway(id, "archive") },
+      ...away || id.startsWith("meet_") ? [] : [{ text: "Mover a una carpeta\u2026", act: () => askFolder(id) }],
+      { text: "Eliminar", danger: true, act: () => askDelete(id) }
+    ]);
+  }
+  const idOf = (target) => {
+    const open = target.closest?.(".hs-row")?.querySelector(".hs-open");
+    return open ? open.dataset.task || open.dataset.meeting : "";
+  };
+  list.addEventListener("touchstart", (event) => {
+    const id = event.touches.length === 1 && !event.target.closest(".hs-more") ? idOf(event.target) : "";
+    if (!id) return;
+    const { clientX: x, clientY: y } = event.touches[0];
+    const finger = event.target;
+    let held = false;
+    const timer = setTimeout(() => {
+      held = true;
+      navigator.vibrate?.(10);
+      rowOf(id).classList?.add("held");
+      openOptions(id);
+    }, 480);
+    const move = (moved) => {
+      const touch = moved.touches[0];
+      if (!held && touch && Math.hypot(touch.clientX - x, touch.clientY - y) > 10) clearTimeout(timer);
+    };
+    const end = (up) => {
+      clearTimeout(timer);
+      finger.removeEventListener("touchmove", move);
+      finger.removeEventListener("touchend", end);
+      finger.removeEventListener("touchcancel", end);
+      list.querySelectorAll(".held").forEach((el) => el.classList.remove("held"));
+      if (held && up.cancelable) up.preventDefault();
+    };
+    finger.addEventListener("touchmove", move, { passive: true });
+    finger.addEventListener("touchend", end);
+    finger.addEventListener("touchcancel", end);
+  }, { passive: true });
+  list.addEventListener("contextmenu", (event) => {
+    const id = idOf(event.target);
+    if (!id) return;
+    event.preventDefault();
+    if (pop.hidden) openOptions(id);
   });
   list.addEventListener("click", (event) => {
     const target = event.target;
@@ -402,19 +594,9 @@
       paintSide();
       return;
     }
-    const move = target.closest("[data-move]");
-    if (move) {
-      const id = move.dataset.move;
-      const here = state.places[id] || NONE;
-      openMenu(move, [
-        { head: "Mover a" },
-        ...state.folders.map((folder) => ({ text: folder.name, on: here === folder.id, act: () => place(id, folder.id) })),
-        { text: "Sin carpeta", on: here === NONE, act: () => place(id, NONE) },
-        ...state.folders.length ? [] : [{ text: "Nueva carpeta\u2026", act: () => {
-          state.adding = true;
-          paintSide();
-        } }]
-      ]);
+    const options = target.closest("[data-options]");
+    if (options) {
+      openOptions(options.dataset.options);
       return;
     }
     const menu = target.closest("[data-folder-menu]");
@@ -536,23 +718,149 @@
     toggleDrawer(false);
     paintSide();
   });
-  side.querySelector(".hs-foot").addEventListener("click", (event) => {
-    if (event.target.closest('[data-go="me"]')) {
-      openMe();
-      return;
-    }
-    if (!event.target.closest('[data-go="push"]')) return;
+  const openNotices = () => {
     toggleDrawer(false);
     bridge()?.openPush();
+  };
+  side.querySelector(".hs-foot").addEventListener("click", (event) => {
+    if (event.target.closest('[data-go="me"]')) openMe();
+    else if (event.target.closest('[data-go="push"]')) openNotices();
   });
+  const gear = side.querySelector(".hs-gear");
+  gear.addEventListener("click", () => openMenu(gear, [
+    { text: "Mi arquetipo", act: () => openMe() },
+    { text: "Avisos y Face ID", act: openNotices }
+  ]));
   scrim.addEventListener("click", () => toggleDrawer(false));
   function toggleDrawer(open) {
-    const next = typeof open === "boolean" ? open : !document.body.classList.contains("hermes-drawer");
-    document.body.classList.toggle("hermes-drawer", next);
+    const was = document.body.classList.contains("hermes-drawer");
+    const next = typeof open === "boolean" ? open : !was;
+    if (next !== was) slideDrawer(next);
     if (next) {
       paintSide();
       search.blur();
     }
+  }
+  const phone = () => !document.body.classList.contains("desktop");
+  const drawerWidth = () => Math.min(innerWidth * 0.886, 380);
+  const pageNow = () => [...document.querySelectorAll(".screen")].find((el) => el.getClientRects().length > 0);
+  const drawerAt = () => new DOMMatrixReadOnly(getComputedStyle(scrim).transform).m41;
+  let sliding = [];
+  const frameAt = (x) => {
+    const part = Math.max(0, Math.min(1, x / drawerWidth()));
+    return { page: { transform: `translateX(${x}px)` }, scrim: { transform: `translateX(${x}px)`, opacity: part }, side: { transform: `translateX(${(part - 1) * 28}px) scale(${0.97 + part * 0.03})`, opacity: 0.2 + part * 0.8 } };
+  };
+  function springPath(from, to, speed) {
+    const pull2 = to > from ? 0.0135 : 0.0165;
+    const gap = from - to;
+    const push = speed + pull2 * gap;
+    const path = [];
+    for (let time = 0; time <= 800; time += 1e3 / 60) {
+      const x = to + (gap + push * time) * Math.exp(-pull2 * time);
+      path.push(Math.max(0, Math.min(drawerWidth(), x)));
+      if (time > 120 && Math.abs(x - to) < 0.4) break;
+    }
+    path.push(to);
+    return path;
+  }
+  function letGo() {
+    for (const el of [...document.querySelectorAll(".screen"), scrim, side]) {
+      el.style.transform = "";
+      el.style.opacity = "";
+    }
+  }
+  function slideDrawer(open, speed = 0) {
+    const from = drawerAt();
+    sliding.forEach((one) => one.cancel());
+    sliding = [];
+    letGo();
+    document.body.classList.toggle("hermes-drawer", open);
+    if (!phone() || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.body.classList.remove("hermes-moving");
+      return;
+    }
+    document.body.classList.add("hermes-moving");
+    const path = springPath(from, open ? drawerWidth() : 0, speed).map(frameAt);
+    const how = { duration: (path.length - 1) * 1e3 / 60, easing: "linear" };
+    const page = pageNow();
+    const mine = [page && page.animate(path.map((one) => one.page), how), scrim.animate(path.map((one) => one.scrim), how), side.animate(path.map((one) => one.side), how)].filter(Boolean);
+    sliding = mine;
+    mine.at(-1).onfinish = () => {
+      if (sliding === mine) document.body.classList.remove("hermes-moving");
+    };
+  }
+  let pull = null;
+  function ownsSideways(target) {
+    if (target.closest(".log, input, textarea, video")) return true;
+    for (let el = target; el && el !== document.body; el = el.parentElement) {
+      if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
+    }
+    return false;
+  }
+  document.addEventListener("touchstart", (event) => {
+    pull = null;
+    const touch = event.touches[0];
+    if (!phone() || event.touches.length !== 1 || !(event.target instanceof Element)) return;
+    if (document.querySelector("dialog[open], .hx") || !ficha.hidden || !pop.hidden) return;
+    const open = document.body.classList.contains("hermes-drawer");
+    if (open ? event.target.closest("input") : !event.target.closest(".screen") || touch.clientX > EDGE && ownsSideways(event.target)) return;
+    pull = { open, x: touch.clientX, y: touch.clientY, from: open ? drawerWidth() : 0, at: 0, axis: null, trail: [] };
+  }, { passive: true });
+  document.addEventListener("touchmove", (event) => {
+    const touch = event.touches[0];
+    if (!pull || !touch) return;
+    const dx = touch.clientX - pull.x;
+    const dy = touch.clientY - pull.y;
+    if (pull.axis === null) {
+      if (Math.hypot(dx, dy) < 8) return;
+      const right = pull.open ? dx < 0 : dx > 0;
+      if (!event.cancelable || !right || Math.abs(dx) < Math.abs(dy) * 1.2) {
+        pull = null;
+        return;
+      }
+      pull.axis = "x";
+      if (sliding.some((one) => one.playState === "running")) pull.from = drawerAt() - dx;
+      sliding.forEach((one) => one.cancel());
+      sliding = [];
+      if (!pull.open) paintSide();
+      document.body.classList.add("hermes-moving");
+    }
+    if (event.cancelable) event.preventDefault();
+    pull.at = Math.max(0, Math.min(drawerWidth(), pull.from + dx));
+    pull.trail = [...pull.trail.filter((one) => event.timeStamp - one.t < 100), { t: event.timeStamp, x: touch.clientX }];
+    const frame = frameAt(pull.at);
+    const page = pageNow();
+    if (page) Object.assign(page.style, frame.page);
+    Object.assign(scrim.style, frame.scrim);
+    Object.assign(side.style, frame.side);
+  }, { passive: false });
+  const endPull = (event) => {
+    if (!pull || pull.axis !== "x") {
+      pull = null;
+      return;
+    }
+    const { at, trail } = pull;
+    pull = null;
+    const first = trail[0];
+    const last = trail.at(-1);
+    const speed = last && last.t > first.t && event.timeStamp - last.t < 100 ? (last.x - first.x) / (last.t - first.t) : 0;
+    slideDrawer(Math.abs(speed) > 0.35 ? speed > 0 : at > drawerWidth() / 2, Math.max(-4, Math.min(4, speed)));
+  };
+  document.addEventListener("touchend", endPull);
+  document.addEventListener("touchcancel", endPull);
+  const lift = () => side.style.setProperty("--kb", `${document.activeElement === search && window.visualViewport ? Math.max(0, Math.round(innerHeight - visualViewport.height - visualViewport.offsetTop)) : 0}px`);
+  window.visualViewport?.addEventListener("resize", lift);
+  window.visualViewport?.addEventListener("scroll", lift);
+  search.addEventListener("blur", lift);
+  for (const screen of [meetScreen, session]) {
+    screen.addEventListener("click", (event) => {
+      if (!event.target.closest(".hv-head") || event.target.closest("button, a, input, select")) return;
+      const body = screen.querySelector(".hv-body");
+      if (!body || body.scrollTop < 2) return;
+      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (body.scrollTop > body.clientHeight * 2) body.scrollTop = body.clientHeight * 2;
+      body.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" });
+    });
   }
   function leaveSession() {
     state.current = null;
@@ -599,6 +907,9 @@
     return esc(value).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
   }
   function paintSession(detail, failure) {
+    if (paintLater(() => {
+      if (state.current) paintSession(state.detail || detail, failure);
+    })) return;
     const task = detail?.task;
     if (!task) {
       session.innerHTML = `<div class="hv"><header class="hv-head"><button type="button" class="round hv-back" aria-label="Volver">${ICON.close}</button><div class="hv-titles"><h1>Sesi\xF3n</h1><p>${esc(failure || "Cargando\u2026")}</p></div></header></div>`;
@@ -631,6 +942,7 @@ ${task.context}` : "";
     }
     entries.sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0));
     const loading = detail.updates === null;
+    const held = sessionItems(entries, detail.expediente);
     const known = state.paintedMsgs[task.id];
     const fresh = new Set(known && !loading ? entries.filter((entry) => !known.has(entry.key)).map((entry) => entry.key) : []);
     if (!loading) state.paintedMsgs[task.id] = /* @__PURE__ */ new Set([...known || [], ...entries.map((entry) => entry.key)]);
@@ -647,7 +959,7 @@ ${task.context}` : "";
       <header class="hv-head">
         <button type="button" class="round hv-back" aria-label="Volver">${ICON.close}</button>
         <div class="hv-titles"><h1>${esc(task.title)}</h1><p><span class="hs-dot ${tone}" aria-hidden="true"></span>${esc(word)} \xB7 ${esc(label(lead))}${how} \xB7 ${esc(when(task.created_at))}</p></div>
-        ${task.status === "done" ? "" : '<button type="button" class="hv-finish">Terminar</button>'}
+        <div class="hv-acts">${task.status === "done" ? "" : '<button type="button" class="hv-finish">Terminar</button>'}${filesButton(held, "sesi\xF3n")}</div>
       </header>
       <div class="hv-body">
         ${detail.meeting ? `<button type="button" class="hv-meeting" data-from-meeting="${esc(detail.meeting.id)}">${ICON.back}<span>De la reuni\xF3n \xAB${esc(detail.meeting.topic)}\xBB</span></button>` : ""}
@@ -658,7 +970,7 @@ ${task.context}` : "";
       </div>
       <footer class="hv-foot hv-compose">
         <label class="hv-to" for="hv-text">Le escrib\xEDs a ${esc(label(lead))}</label>
-        ${state.replies[task.id] ? `<div class="hv-replying"><span><b>Respondiendo a ${esc(state.replies[task.id].author)}</b><span>${esc(state.replies[task.id].text)}</span></span><button type="button" class="hv-unreply" aria-label="No responder a esa burbuja">${ICON.close}</button></div>` : ""}
+        ${state.replies[task.id] ? `<div class="hv-replying">${ICON.reply}<span><b>Respondiendo a ${esc(state.replies[task.id].author)}</b><span>${esc(state.replies[task.id].text)}</span></span><button type="button" class="hv-unreply" aria-label="No responder a esa burbuja">${ICON.close}</button></div>` : ""}
         <div class="hv-field"><textarea id="hv-text" rows="1" maxlength="4000" placeholder="Escrib\xED en esta sesi\xF3n\u2026">${esc(draft)}</textarea>
           <button type="button" class="ns-send hv-send" aria-label="Enviar"${draft.trim() ? "" : " disabled"}>${ICON.send}</button></div>
       </footer>
@@ -670,6 +982,7 @@ ${task.context}` : "";
     session.querySelectorAll("[data-card]").forEach((button) => {
       button.addEventListener("click", () => openCard(button.dataset.card));
     });
+    session.querySelector(".hv-folder")?.addEventListener("click", () => openViewer(held, { title: "Archivos de la sesi\xF3n", about: task.title }));
     session.querySelector("[data-from-meeting]")?.addEventListener("click", (event) => showMeeting(event.currentTarget.dataset.fromMeeting));
     bindReplies(session.querySelector(".hv-log"), (ref) => {
       const quote = state.quotables[ref];
@@ -772,42 +1085,76 @@ ${task.context}` : "";
       root.querySelectorAll(".bub.tapped").forEach((el) => el.classList.remove("tapped"));
       if (!was) bub.classList.add("tapped");
     });
+    const lineAt = (touch) => [...root.querySelectorAll(".bub[data-ref]")].find((bub) => {
+      const box = bub.getBoundingClientRect();
+      return touch.clientY >= box.top && touch.clientY <= box.bottom;
+    });
     root.addEventListener("touchstart", (event) => {
-      const bub = event.target.closest(".bub[data-ref]");
       const touch = event.touches[0];
-      drag = bub && touch ? { bub, x: touch.clientX, y: touch.clientY, dx: 0, axis: null } : null;
+      const edge = !document.body.classList.contains("desktop") && touch.clientX <= EDGE;
+      const bub = event.touches.length === 1 && !edge && !event.target.closest("button, video") ? lineAt(touch) : null;
+      drag = bub ? { bub, x: touch.clientX, y: touch.clientY, dx: 0, axis: null, at: event.timeStamp } : null;
     }, { passive: true });
     root.addEventListener("touchmove", (event) => {
       const touch = event.touches[0];
       if (!drag || !touch) return;
       const dx = touch.clientX - drag.x;
       const dy = touch.clientY - drag.y;
-      if (drag.axis === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) drag.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      if (drag.axis === null) {
+        if (Math.hypot(dx, dy) < 6) return;
+        drag.axis = event.cancelable && dx > Math.abs(dy) * 0.8 ? "x" : "y";
+      }
       if (drag.axis !== "x") return;
-      drag.dx = Math.min(0, Math.max(dx, -84));
+      if (event.cancelable) event.preventDefault();
+      swipe.at = Date.now();
+      drag.dx = Math.max(0, Math.min(dx, SWIPE_MAX));
       drag.bub.classList.remove("new");
       drag.bub.classList.add("swiping");
       drag.bub.style.transform = `translateX(${drag.dx}px)`;
-      drag.bub.style.setProperty("--pull", String(Math.min(1, -drag.dx / 56)));
-      const ready = drag.dx < -56;
+      drag.bub.style.setProperty("--pull", String(Math.min(1, drag.dx / SWIPE_ENOUGH)));
+      const ready = drag.dx >= SWIPE_ENOUGH;
       if (ready && !drag.bub.classList.contains("will-reply") && navigator.vibrate) navigator.vibrate(10);
       drag.bub.classList.toggle("will-reply", ready);
-    }, { passive: true });
-    const end = () => {
+    }, { passive: false });
+    const end = (event) => {
       if (!drag) return;
-      const { bub, dx } = drag;
+      const { bub, dx, axis, at } = drag;
       drag = null;
+      if (axis !== "x") return;
+      const answers = event.type === "touchend" && (dx >= SWIPE_ENOUGH || dx >= 24 && event.timeStamp - at < 260);
+      if (answers) bub.classList.add("will-reply");
       bub.style.transition = "transform 260ms cubic-bezier(.2, .9, .25, 1.2)";
       bub.style.transform = "";
       setTimeout(() => {
         bub.style.transition = "";
         bub.classList.remove("swiping", "will-reply");
         bub.style.removeProperty("--pull");
+        if (!answers) letPaint();
       }, 260);
-      if (dx < -56) setTimeout(() => onReply(bub.dataset.ref), 140);
+      if (answers) {
+        setTimeout(() => {
+          letPaint();
+          onReply(bub.dataset.ref);
+        }, 140);
+      }
     };
     root.addEventListener("touchend", end);
     root.addEventListener("touchcancel", end);
+  }
+  const EDGE = 28;
+  const SWIPE_ENOUGH = 44;
+  const SWIPE_MAX = 72;
+  const swipe = { at: 0, later: null };
+  function paintLater(paint) {
+    if (Date.now() - swipe.at > 3e3) return false;
+    swipe.later = paint;
+    return true;
+  }
+  function letPaint() {
+    const { later } = swipe;
+    swipe.at = 0;
+    swipe.later = null;
+    later?.();
   }
   function mineLater(messages, id) {
     return (messages || []).filter((message) => message.author === "owner" && message.id > id);
@@ -1949,17 +2296,19 @@ ${task.context}` : "";
   }
   const FILE_URL = /^\/api\/chat\/files\/[a-f0-9]{24}$/u;
   const SHUT = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'">`;
+  const WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   function kindOf(mime) {
     const type = String(mime || "").toLowerCase();
     if (/^image\/(png|jpeg|webp|gif)$/u.test(type)) return "image";
     if (/^video\//u.test(type)) return "video";
     if (type === "application/pdf") return "pdf";
+    if (type === WORD_MIME) return "word";
     if (/^text\/html\b/u.test(type)) return "page";
     if (/^text\/(plain|markdown)\b/u.test(type)) return "note";
     return "other";
   }
-  const KIND_WORD = { image: "Foto", video: "Video", pdf: "PDF", page: "P\xE1gina para probar", note: "Nota", other: "Documento", text: "Texto", link: "Enlace" };
-  const GROUPS = [["page", "Para probar"], ["text", "Planes y respuestas"], ["file", "Archivos"], ["link", "Enlaces"]];
+  const KIND_WORD = { image: "Foto", video: "Video", pdf: "PDF", page: "P\xE1gina para probar", note: "Nota", word: "Word", other: "Documento", text: "Texto" };
+  const GROUPS = [["page", "Para probar"], ["plan", "Planes"], ["file", "Archivos"], ["answer", "Lo que trajo cada IA"]];
   function meetingItems(detail) {
     const m = detail?.meeting;
     if (!m) return [];
@@ -1972,21 +2321,22 @@ ${task.context}` : "";
       const kind = kindOf(one.mime);
       items.push({ group: kind === "page" ? "page" : "file", kind, name: one.name, url: one.url, by, at });
     };
-    const text = (name, body, by, at) => {
-      if (!String(body || "").trim()) return;
-      items.push({ group: "text", kind: "text", name, text: body, by, at });
-      said.push({ body, by, at });
-    };
-    text("De qu\xE9 va la reuni\xF3n", [m.topic, m.understanding ? `Lo que entendimos:
-${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
+    said.push({ body: m.topic, by: owner(), at: m.created_at });
     (m.options || []).forEach((option, index) => {
+      said.push({ body: option.summary, by: (option.by || []).map(label).join(", ") || "Claude", at: m.updated_at });
       const plan = planFor(m, index);
-      text(`Opci\xF3n ${LETTERS[index]} \xB7 ${option.title}`, option.summary, (option.by || []).map(label).join(", "), m.updated_at);
-      if (plan) text(`Plan v${plan.version} de la opci\xF3n ${LETTERS[index]}${plan.approved === plan.version ? " (aprobado)" : " (sin aprobar)"}`, plan.text, plan.edited ? owner() : "", plan.at);
+      if (!plan || !String(plan.text || "").trim()) return;
+      const by = plan.edited ? owner() : "";
+      items.push({ group: "plan", kind: "text", name: `Plan v${plan.version} \xB7 Opci\xF3n ${LETTERS[index]}`, about: option.title, approved: plan.approved === plan.version, text: plan.text, by, at: plan.at });
+      said.push({ body: plan.text, by: by || "Claude", at: plan.at });
     });
     (detail.files || []).forEach((one) => file(one, owner(), m.created_at));
     for (const row of detail.answers || []) {
-      text(`Lo que trajo ${label(row.agent)}`, row.answer, label(row.agent), row.at || m.updated_at);
+      if (String(row.answer || "").trim()) {
+        const at = row.at || m.updated_at;
+        items.push({ group: "answer", kind: "text", name: `Lo que trajo ${label(row.agent)}`, who: row.agent, text: row.answer, by: label(row.agent), at });
+        said.push({ body: row.answer, by: label(row.agent), at });
+      }
       (row.files || []).forEach((one) => file(one, label(row.agent), row.at || m.updated_at));
     }
     for (const round of detail.rounds || []) {
@@ -2002,28 +2352,24 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
       said.push({ body: message.text, by, at: message.created_at });
       (message.attachments || []).forEach((one) => file(one, by, message.created_at));
     }
-    const links = /* @__PURE__ */ new Set();
-    for (const one of said) {
-      let n = 0;
-      for (const block of String(one.body || "").matchAll(/```html\s*([\s\S]*?)```/giu)) {
-        n += 1;
-        items.push({ group: "page", kind: "page", name: `P\xE1gina de ${one.by}${n > 1 ? ` (${n})` : ""}`, html: block[1], by: one.by, at: one.at });
-      }
-      for (const found of String(one.body || "").matchAll(/https?:\/\/[^\s<>"'`)\]]+/gu)) {
-        const url = found[0].replace(/[.,;:!?]+$/u, "");
-        if (links.has(url) || /\/files\/[a-f0-9]{24}/u.test(url)) continue;
-        links.add(url);
-        let host = url;
-        try {
-          host = new URL(url).hostname.replace(/^www\./u, "");
-        } catch {
-        }
-        items.push({ group: "link", kind: "link", name: host, url, by: one.by, at: one.at });
-      }
-    }
-    return items;
+    return [...items, ...said.flatMap(pastedPages)];
   }
-  const viewer = { items: [], at: -1, title: "Archivos", size: 16, zoom: 1, phone: true, root: null, back: null, loaded: /* @__PURE__ */ new Map() };
+  function pastedPages({ body, by, at }) {
+    return [...String(body || "").matchAll(/```html\s*([\s\S]*?)```/giu)].map((block, n) => ({ group: "page", kind: "page", name: `P\xE1gina de ${by}${n ? ` (${n + 1})` : ""}`, html: block[1], by, at }));
+  }
+  function sessionItems(entries, expediente) {
+    const items = /* @__PURE__ */ new Map();
+    const file = (one, by, at) => {
+      if (!one?.url || items.has(one.url)) return;
+      const kind = kindOf(one.mime);
+      items.set(one.url, { group: kind === "page" ? "page" : "file", kind, name: one.name, url: one.url, by, at });
+    };
+    const who = (name) => plain(name) === "owner" ? owner() : label(name);
+    for (const entry of entries) (entry.files || []).forEach((one) => file(one, who(entry.author), entry.at));
+    (expediente?.files || []).forEach((one) => file(one));
+    return [...items.values(), ...entries.flatMap((entry) => pastedPages({ body: entry.text, by: who(entry.author), at: entry.at }))];
+  }
+  const viewer = { items: [], at: -1, title: "Archivos", about: "", size: 16, zoom: 1, phone: true, root: null, back: null, loaded: /* @__PURE__ */ new Map() };
   function closeViewer() {
     if (!viewer.root) return;
     viewer.root.remove();
@@ -2040,11 +2386,12 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
       paintViewer();
     } else closeViewer();
   }
-  function openViewer(items, { title = "Archivos", at = -1 } = {}) {
+  function openViewer(items, { title = "Archivos", about = "", at = -1 } = {}) {
     closeViewer();
     viewer.items = items;
     viewer.zoom = 1;
     viewer.title = title;
+    viewer.about = about;
     viewer.at = items.length === 1 ? 0 : at;
     viewer.back = document.activeElement;
     viewer.root = document.createElement("div");
@@ -2059,12 +2406,57 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     document.addEventListener("keydown", viewerKey, true);
     paintViewer();
   }
+  function gist(text) {
+    const flat = String(text || "").replace(/```[\s\S]*?(?:```|$)/gu, " ").replace(/https?:\/\/\S+/gu, " ").replace(/^\s*(?:[-*•–]|\d+[.)])\s+/gmu, "").replace(/[*_#>`|]+/gu, "").replace(/\s+/gu, " ").trim();
+    return flat.length > 180 ? `${flat.slice(0, 179).trimEnd()}\u2026` : flat;
+  }
+  const cover = (index, words) => `<button type="button" class="hx-cover" data-item="${index}" aria-label="${esc(words)}"></button>`;
+  const byline = (item) => esc([item.by, item.at ? when(item.at) : ""].filter(Boolean).join(" \xB7 "));
+  const PEEKS = 2;
+  const CARDS = {
+    page: (rows) => rows.map(({ item, index }, place2) => `<article class="hx-try">
+        ${place2 < PEEKS ? `<div class="hx-peek" data-peek="${index}" aria-hidden="true"></div>` : ""}
+        <div class="hx-cap"><div><b>${esc(item.name.replace(/\.html?$/iu, ""))}</b><small>${byline(item)}</small></div><span class="hx-go" aria-hidden="true">Probar</span></div>
+        ${cover(index, `Probar ${item.name}`)}
+      </article>`).join(""),
+    plan: (rows) => rows.map(({ item, index }) => `<article class="hx-plan">
+        <span class="hx-chip${item.approved ? " ok" : ""}">${item.approved ? "Aprobado" : "Sin aprobar"}</span>
+        <b>${esc(item.about)}</b><small>${esc(item.name)}${item.at ? ` \xB7 ${esc(when(item.at))}` : ""}</small>
+        ${cover(index, `Abrir ${item.name}: ${item.about}`)}
+      </article>`).join(""),
+    file: (rows) => {
+      const photos = rows.filter(({ item }) => item.kind === "image");
+      const others = rows.filter(({ item }) => item.kind !== "image");
+      return `${photos.length ? `<div class="hx-photos${photos.length % 2 ? " odd" : ""}">${photos.map(({ item, index }) => `<article><img src="${esc(item.url)}" alt="" loading="lazy" /><small>${byline(item)}</small>${cover(index, `Ver ${item.name}`)}</article>`).join("")}</div>` : ""}
+        ${others.length ? `<div class="hx-list">${others.map(({ item, index }) => {
+        const ending = /\.([a-z0-9]{1,4})$/iu.exec(item.name)?.[1] || { pdf: "PDF", video: "Video", note: "TXT" }[item.kind] || "Doc";
+        return `<article class="hx-line"><span class="hx-doc k-${item.kind}" aria-hidden="true">${esc(ending.toUpperCase())}</span><div><b>${esc(item.name.replace(/\.[a-z0-9]{1,4}$/iu, ""))}</b><small>${byline(item)}</small></div>${ICON.chevron}${cover(index, `Abrir ${item.name}`)}</article>`;
+      }).join("")}</div>` : ""}`;
+    },
+    answer: (rows) => `<div class="hx-list">${rows.map(({ item, index }) => `<article class="hx-line hx-said"><span class="hx-face" aria-hidden="true">${figure(item.who, 30)}</span><div><p><b>${esc(item.by)}</b><small>${esc(item.at ? when(item.at) : "")}</small></p><span class="hx-gist">${esc(gist(item.text))}</span></div>${cover(index, `Leer lo que trajo ${item.by}`)}</article>`).join("")}</div>`
+  };
   function viewerList() {
-    if (!viewer.items.length) return '<p class="hx-empty">Todav\xEDa no hay nada aqu\xED. Lo que adjunt\xE9s y lo que traigan las IAs aparece en esta lista.</p>';
+    if (!viewer.items.length) return '<div class="hx-none"><b>Todav\xEDa no hay nada para abrir</b><p>Aqu\xED van a aparecer las p\xE1ginas para probar, los planes, los archivos y lo que traiga cada IA.</p></div>';
     return GROUPS.map(([group, word]) => {
-      const rows = viewer.items.map((item, index) => ({ item, index })).filter(({ item }) => item.group === group).map(({ item, index }) => `<button type="button" class="hx-row" data-item="${index}"><i class="hx-ico k-${item.kind}" aria-hidden="true">${{ page: "\u25B6", text: "\xB6", link: "\u2197", image: "\u25E9", video: "\u25B7", pdf: "\u25A4", note: "\xB6", other: "\u25A4" }[item.kind]}</i><span class="hx-name">${esc(item.name)}</span><small>${esc([KIND_WORD[item.kind], item.by, item.at ? when(item.at) : ""].filter(Boolean).join(" \xB7 "))}</small></button>`).join("");
-      return rows ? `<p class="hx-group">${word}</p>${rows}` : "";
+      const rows = viewer.items.map((item, index) => ({ item, index })).filter(({ item }) => item.group === group);
+      return rows.length ? `<section class="hx-sec"><h3>${word}</h3>${CARDS[group](rows)}</section>` : "";
     }).join("");
+  }
+  function drawPeeks(root) {
+    root.querySelectorAll("[data-peek]").forEach((holder) => {
+      const item = viewer.items[Number(holder.dataset.peek)];
+      pageOf(item).then((html) => {
+        if (!holder.isConnected) return;
+        const frame = frameFor(html);
+        frame.tabIndex = -1;
+        const scale = holder.clientWidth / Math.max(480, holder.clientWidth);
+        frame.style.width = `${holder.clientWidth / scale}px`;
+        frame.style.height = `${holder.clientHeight / scale}px`;
+        frame.style.transform = `scale(${scale})`;
+        frame.addEventListener("load", () => holder.classList.add("on"));
+        holder.replaceChildren(frame);
+      }).catch(() => holder.remove());
+    });
   }
   function frameFor(html) {
     const frame = document.createElement("iframe");
@@ -2088,12 +2480,13 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     if (!root) return;
     const item = viewer.items[viewer.at];
     const many = viewer.items.length > 1;
-    const out = item?.url ? `<a class="hx-tool" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Abrir afuera \u2197</a>` : "";
-    const tools = !item ? "" : item.kind === "page" ? `<button type="button" class="hx-tool" data-act="phone" aria-pressed="${viewer.phone}">${viewer.phone ? "Tama\xF1o tel\xE9fono" : "Ancho completo"}</button><button type="button" class="hx-tool" data-act="reload">Reiniciar \u21BA</button>${out}` : item.kind === "link" ? `<button type="button" class="hx-tool" data-act="reload">Recargar \u21BA</button>${out}` : item.kind === "text" || item.kind === "note" ? `<button type="button" class="hx-tool" data-act="minus" aria-label="Letra m\xE1s chica">A\u2212</button><button type="button" class="hx-tool" data-act="plus" aria-label="Letra m\xE1s grande">A+</button>${out}` : item.kind === "pdf" ? `<button type="button" class="hx-tool" data-act="minus" aria-label="M\xE1s chico">\u2212</button><button type="button" class="hx-tool" data-act="plus" aria-label="M\xE1s grande">+</button>${out}` : out;
-    root.innerHTML = `<div class="hx-panel">
+    const office = item?.kind === "word" || item?.kind === "other";
+    const out = item?.url && office ? `<a class="hx-tool" href="${esc(item.url)}" download="${esc(item.name)}">Descargar \u2193</a>` : item?.url ? `<a class="hx-tool" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Abrir afuera \u2197</a>` : "";
+    const tools = !item ? "" : item.kind === "page" ? `<button type="button" class="hx-tool" data-act="phone" aria-pressed="${viewer.phone}">${viewer.phone ? "Tama\xF1o tel\xE9fono" : "Ancho completo"}</button><button type="button" class="hx-tool" data-act="reload">Reiniciar \u21BA</button>${out}` : item.kind === "text" || item.kind === "note" || item.kind === "word" ? `<button type="button" class="hx-tool" data-act="minus" aria-label="Letra m\xE1s chica">A\u2212</button><button type="button" class="hx-tool" data-act="plus" aria-label="Letra m\xE1s grande">A+</button>${out}` : item.kind === "pdf" ? `<button type="button" class="hx-tool" data-act="minus" aria-label="M\xE1s chico">\u2212</button><button type="button" class="hx-tool" data-act="plus" aria-label="M\xE1s grande">+</button>${out}` : out;
+    root.innerHTML = `<div class="hx-panel${item ? "" : " list"}">
       <header class="hx-head">
         ${item && many ? `<button type="button" class="round hx-back" aria-label="Volver a la lista">${ICON.back}</button>` : ""}
-        <div class="hx-titles"><h2>${esc(item ? item.name : viewer.title)}</h2><p>${esc(item ? [KIND_WORD[item.kind], item.by, item.at ? when(item.at) : ""].filter(Boolean).join(" \xB7 ") : `${viewer.items.length} ${viewer.items.length === 1 ? "cosa" : "cosas"} para abrir`)}</p></div>
+        <div class="hx-titles"><h2>${esc(item ? item.name : viewer.title)}</h2><p>${esc(item ? [KIND_WORD[item.kind], item.by, item.at ? when(item.at) : ""].filter(Boolean).join(" \xB7 ") : viewer.about)}</p></div>
         <button type="button" class="round hx-close" aria-label="Cerrar">${ICON.close}</button>
       </header>
       ${tools ? `<div class="hx-tools">${tools}</div>` : ""}
@@ -2118,6 +2511,7 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     }));
     (root.querySelector(".hx-back") || root.querySelector(".hx-close")).focus();
     if (item) fillViewer(root.querySelector(".hx-body"), item);
+    else drawPeeks(root);
   }
   async function drawPdf(body, item, still, wait) {
     wait("Abriendo\u2026");
@@ -2167,6 +2561,174 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
     sheet.replaceChildren(canvas);
   }
+  function unzip(buffer) {
+    const view = new DataView(buffer);
+    let end = buffer.byteLength - 22;
+    while (end >= 0 && view.getUint32(end, true) !== 101010256) end -= 1;
+    if (end < 0) throw new Error("El archivo est\xE1 da\xF1ado.");
+    const parts = /* @__PURE__ */ new Map();
+    let at = view.getUint32(end + 16, true);
+    for (let left = view.getUint16(end + 10, true); left > 0; left -= 1) {
+      const size = view.getUint32(at + 20, true);
+      const named = view.getUint16(at + 28, true);
+      const start = view.getUint32(at + 42, true);
+      const packed = view.getUint16(at + 10, true) !== 0;
+      const name = new TextDecoder().decode(new Uint8Array(buffer, at + 46, named));
+      parts.set(name, async () => {
+        const from = start + 30 + view.getUint16(start + 26, true) + view.getUint16(start + 28, true);
+        const bytes = new Uint8Array(buffer, from, size);
+        if (!packed) return bytes;
+        return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+      });
+      at += 46 + named + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+    }
+    return parts;
+  }
+  async function wordPaper(buffer) {
+    const parts = unzip(buffer);
+    const xml = async (name) => parts.has(name) ? new DOMParser().parseFromString(new TextDecoder().decode(await parts.get(name)()), "application/xml") : null;
+    const [doc, rels, styles, numbering] = await Promise.all(["word/document.xml", "word/_rels/document.xml.rels", "word/styles.xml", "word/numbering.xml"].map(xml));
+    const kid = (node, name) => [...node?.children || []].find((one) => one.localName === name);
+    const attr = (node, name) => [...node?.attributes || []].find((one) => one.localName === name)?.value;
+    const all = (root, name) => [...root?.getElementsByTagNameNS("*", name) || []];
+    const body = all(doc, "body")[0];
+    if (!body) throw new Error("No se pudo leer el documento.");
+    const targets = new Map(all(rels, "Relationship").map((row) => [attr(row, "Id"), attr(row, "Target") || ""]));
+    const styleOf = new Map(all(styles, "style").map((row) => [attr(row, "styleId"), row]));
+    const abstracts = new Map(all(numbering, "abstractNum").map((row) => [attr(row, "abstractNumId"), row]));
+    const lists = new Map(all(numbering, "num").map((row) => [attr(row, "numId"), abstracts.get(attr(kid(row, "abstractNumId"), "val"))]));
+    const counts = /* @__PURE__ */ new Map();
+    const make = (tag, ...inside) => {
+      const el = document.createElement(tag);
+      el.append(...inside);
+      return el;
+    };
+    const on = (props, name) => {
+      const mark = kid(props, name);
+      return Boolean(mark) && !["0", "false", "none"].includes(attr(mark, "val"));
+    };
+    const heading = (props) => {
+      const style = styleOf.get(attr(kid(props, "pStyle"), "val"));
+      const name = String(attr(kid(style, "name"), "val") || "").toLowerCase();
+      if (name === "title") return 1;
+      const level = /^heading (\d)/u.exec(name)?.[1] ?? attr(kid(props, "outlineLvl") || kid(kid(style, "pPr"), "outlineLvl"), "val");
+      if (level == null) return 0;
+      return name.startsWith("heading") ? Math.min(4, Number(level)) : Number(level) > 8 ? 0 : Math.min(4, Number(level) + 1);
+    };
+    const bulletOf = (props) => {
+      const style = styleOf.get(attr(kid(props, "pStyle"), "val"));
+      const num = kid(props, "numPr") || kid(kid(style, "pPr"), "numPr");
+      const id = attr(kid(num, "numId"), "val");
+      if (!id || id === "0") return null;
+      const level = Number(attr(kid(num, "ilvl"), "val") || 0);
+      const row = [...lists.get(id)?.children || []].find((one) => one.localName === "lvl" && attr(one, "ilvl") === String(level));
+      const shape = attr(kid(row, "numFmt"), "val") || "bullet";
+      if (shape === "bullet" || shape === "none") return { level, mark: "\u2022" };
+      const seen2 = counts.get(id) || [];
+      const n = (seen2[level] ?? Number(attr(kid(row, "start"), "val") || 1) - 1) + 1;
+      counts.set(id, [...seen2.slice(0, level), n]);
+      const letter = String.fromCharCode(96 + (n - 1) % 26 + 1);
+      return { level, mark: `${shape === "lowerLetter" ? letter : shape === "upperLetter" ? letter.toUpperCase() : n}.` };
+    };
+    const photo = async (id) => {
+      const name = `word/${(targets.get(id) || "").replace(/^\/?word\//u, "")}`;
+      const mime = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[name.split(".").pop().toLowerCase()];
+      if (!mime || !parts.has(name)) return null;
+      const img = document.createElement("img");
+      img.alt = "";
+      img.src = await new Promise((done, fail) => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result);
+        reader.onerror = fail;
+        parts.get(name)().then((bytes) => reader.readAsDataURL(new Blob([bytes], { type: mime })), fail);
+      });
+      return img;
+    };
+    async function words(node, into) {
+      for (const one of node.children) {
+        const what = one.localName;
+        if (["pPr", "rPr", "del", "moveFrom", "instrText", "Fallback"].includes(what)) continue;
+        if (what === "t") into.append(one.textContent);
+        else if (what === "tab") into.append(" \u2003");
+        else if (what === "br" || what === "cr") into.append(document.createElement("br"));
+        else if (what === "noBreakHyphen") into.append("\u2011");
+        else if (what === "blip") {
+          const img = await photo(attr(one, "embed"));
+          if (img) into.append(img);
+        } else if (what === "txbxContent") await blocks(one, into);
+        else if (what === "hyperlink" && /^https?:\/\//iu.test(targets.get(attr(one, "id")) || "")) {
+          const link = document.createElement("a");
+          Object.assign(link, { href: targets.get(attr(one, "id")), target: "_blank", rel: "noopener noreferrer" });
+          await words(one, link);
+          into.append(link);
+        } else if (what === "r") {
+          const props = kid(one, "rPr");
+          let run = document.createElement("span");
+          await words(one, run);
+          for (const [name, tag] of [["b", "strong"], ["i", "em"], ["u", "u"], ["strike", "s"]]) if (on(props, name)) run = make(tag, run);
+          into.append(run);
+        } else await words(one, into);
+      }
+    }
+    async function blocks(node, into) {
+      for (const one of node.children) {
+        if (one.localName === "p") {
+          const props = kid(one, "pPr");
+          const level = heading(props);
+          const bullet = level ? null : bulletOf(props);
+          const line = document.createElement(bullet ? "span" : level ? `h${level}` : "div");
+          await words(one, line);
+          if (!line.textContent.trim() && !line.querySelector("img")) continue;
+          const align = attr(kid(props, "jc"), "val");
+          if (align === "center" || align === "right") line.style.textAlign = align;
+          if (bullet) {
+            const row = make("div", make("i", bullet.mark), line);
+            row.className = "li";
+            row.style.marginLeft = `${bullet.level * 1.4}em`;
+            into.append(row);
+          } else {
+            if (!level) line.className = "para";
+            into.append(line);
+          }
+        } else if (one.localName === "tbl") {
+          const table = document.createElement("table");
+          for (const tr of [...one.children].filter((row) => row.localName === "tr")) {
+            const row = table.insertRow();
+            for (const tc of [...tr.children].filter((cell) => cell.localName === "tc")) {
+              const cell = row.insertCell();
+              cell.colSpan = Number(attr(kid(kid(tc, "tcPr"), "gridSpan"), "val") || 1);
+              await blocks(tc, cell);
+            }
+          }
+          const holder = make("div", table);
+          holder.className = "grid";
+          into.append(holder);
+        } else if (["sdt", "sdtContent", "ins", "customXml"].includes(one.localName)) await blocks(one, into);
+      }
+    }
+    const paper = document.createElement("article");
+    paper.className = "hx-paper";
+    await blocks(body, paper);
+    if (!paper.childNodes.length) paper.append(make("p", "El documento est\xE1 vac\xEDo."));
+    return paper;
+  }
+  async function drawWord(body, item, still, wait) {
+    wait("Abriendo\u2026");
+    try {
+      if (!viewer.loaded.has(item.url)) {
+        const response = await fetch(item.url, { credentials: "same-origin" });
+        if (!response.ok) throw new Error("No se pudo abrir el archivo.");
+        viewer.loaded.set(item.url, await wordPaper(await response.arrayBuffer()));
+      }
+      if (!still()) return;
+      const paper = viewer.loaded.get(item.url);
+      paper.style.fontSize = `${viewer.size}px`;
+      body.replaceChildren(paper);
+    } catch (error) {
+      console.error("[hermes] word", error);
+      if (still()) wait("No pude mostrar este documento aqu\xED. Toc\xE1 \xABDescargar\xBB para abrirlo en Word.");
+    }
+  }
   function fillViewer(body, item) {
     const still = () => viewer.root?.contains(body);
     const wait = (words) => {
@@ -2175,10 +2737,9 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     if (item.kind === "image") body.innerHTML = `<img src="${esc(item.url)}" alt="${esc(item.name)}" />`;
     else if (item.kind === "video") body.innerHTML = `<video src="${esc(item.url)}" controls playsinline aria-label="${esc(item.name)}"></video>`;
     else if (item.kind === "pdf") drawPdf(body, item, still, wait);
+    else if (item.kind === "word") drawWord(body, item, still, wait);
     else if (item.kind === "text") body.innerHTML = `<div class="hx-text" style="font-size:${viewer.size}px">${summaryHTML(item.text)}</div>`;
-    else if (item.kind === "link") {
-      body.innerHTML = `<p class="hx-hint">Si queda en blanco, esa p\xE1gina no se deja mostrar dentro de Hermes: toc\xE1 \xABAbrir afuera\xBB.</p><iframe src="${esc(item.url)}" title="${esc(item.name)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer"></iframe>`;
-    } else if (item.kind === "page" || item.kind === "note") {
+    else if (item.kind === "page" || item.kind === "note") {
       wait("Abriendo\u2026");
       pageOf(item).then((content) => {
         if (!still()) return;
@@ -2194,9 +2755,9 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
       }).catch((error) => {
         if (still()) wait(error.message);
       });
-    } else body.innerHTML = `<p class="hx-empty">Este tipo de archivo no se puede ver aqu\xED. Toc\xE1 \xABAbrir afuera\xBB para abrirlo o bajarlo.</p>`;
+    } else body.innerHTML = `<p class="hx-empty">Este tipo de archivo no se puede ver aqu\xED. Toc\xE1 \xABDescargar\xBB para abrirlo en su programa.</p>`;
   }
-  document.addEventListener("click", (event) => {
+  function openFile(event) {
     const link = event.target.closest?.("a.doc, a.shot, a.exp-doc, a.exp-shot");
     if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     const url = link.getAttribute("href") || "";
@@ -2205,13 +2766,14 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     const inMeeting = meet.mode === "open" && meet.detail && meetScreen.contains(link) ? meetingItems(meet.detail) : [];
     const at = inMeeting.findIndex((item) => item.url === url);
     if (at >= 0) {
-      openViewer(inMeeting, { title: "Archivos de la reuni\xF3n", at });
+      openViewer(inMeeting, { title: "Archivos de la reuni\xF3n", about: meet.detail.meeting.topic, at });
       return;
     }
     const name = link.dataset.name || link.querySelector("img")?.alt || link.textContent.trim() || "Archivo";
     const kind = kindOf(link.dataset.mime || (link.matches("a.shot, a.exp-shot") ? "image/png" : ""));
     openViewer([{ group: kind === "page" ? "page" : "file", kind, name, url }], { title: name });
-  });
+  }
+  document.addEventListener("click", openFile);
   const MEET_STEPS = ["Investigan", "Compar\xE1", "Aprob\xE1", "Resultado"];
   try {
     const kept = JSON.parse(localStorage.getItem("hermes-meet-models") || "{}");
@@ -2347,9 +2909,12 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     }).join("");
     return `<div class="hm-room">${TABLE_SVG}${seats}</div><p class="hm-topic">${center}</p>`;
   }
-  function meetHead(title, sub) {
+  function filesButton(items, where) {
+    return items.length ? `<button type="button" class="round hv-folder" aria-label="Archivos de la ${where}: ${items.length}" title="Archivos de la ${where}">${ICON.files}<b aria-hidden="true">${items.length}</b></button>` : "";
+  }
+  function meetHead(title, sub, more = "") {
     return `<header class="hv-head"><button type="button" class="round hv-back" aria-label="Volver">${ICON.close}</button>
-      <div class="hv-titles"><h1>${esc(title)}</h1><p>${sub}</p></div></header>`;
+      <div class="hv-titles"><h1>${esc(title)}</h1><p>${sub}</p></div>${more}</header>`;
   }
   function bindMeetCommon() {
     meetScreen.querySelector(".hv-back")?.addEventListener("click", () => {
@@ -2478,6 +3043,8 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
       dropFiles();
       meet.draft = "";
       meet.to = "";
+      meet.joined = "";
+      meet.reply = null;
       meet.tuning = false;
     }
     meet.mode = "open";
@@ -2488,6 +3055,7 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     }
     meet.id = id;
     meet.note = "";
+    meet.landing = true;
     meet.detail = known ? { meeting: known, answers: [] } : null;
     try {
       sessionStorage.setItem("hermes-meeting", id);
@@ -2738,7 +3306,7 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     const waiting = /* @__PURE__ */ new Set();
     rounds.forEach((round, index) => {
       const next = rounds[index + 1]?.id || Infinity;
-      entries.push({ key: `r${round.id}`, at: round.at, author: "owner", text: round.text, files: round.files, quote: round.quote, note: round.to.length === table ? "Para toda la mesa" : `Para ${round.to.map(label).join(" y ")}` });
+      entries.push({ key: `r${round.id}`, at: round.at, author: "owner", text: round.text, files: round.files, quote: round.quote, note: round.to.length === table ? "Para toda la mesa" : `Para ${round.to.map(label).join(", ").replace(/, ([^,]*)$/u, " y $1")}` });
       for (const row of round.answers) {
         if (row.answer) entries.push({ key: `a${row.request_id}`, at: row.at || round.at, author: row.agent, text: row.answer, files: row.files || [] });
         else if (!row.answered) waiting.add(label(row.agent));
@@ -2750,13 +3318,35 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
       entries.push({ key: `m${message.id}`, at: message.created_at, author: message.agent || "Claude", text: message.text, files: message.attachments || [], choices: message.choices, picked });
     }
     entries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-    return `<p class="hm-h2">Conversaci\xF3n</p>${chatLog(entries, /* @__PURE__ */ new Set(), false)}${waiting.size ? `<p class="hv-wait" role="status">Esperando a ${esc([...waiting].join(", "))}\u2026</p>` : ""}`;
+    return `<p class="hm-h2">Conversaci\xF3n</p>${chatLog(entries)}${waiting.size ? `<p class="hv-wait" role="status">Esperando a ${esc([...waiting].join(", "))}\u2026</p>` : ""}`;
+  }
+  function followTalk(talk, atEnd) {
+    const body = meetScreen.querySelector(".hv-body");
+    const down = meetScreen.querySelector(".hm-down");
+    const last = () => {
+      body.scrollTop = body.scrollHeight;
+    };
+    const look = () => {
+      meet.stick = talk && body.scrollHeight - body.scrollTop - body.clientHeight < 80;
+      down.hidden = !talk || body.scrollHeight - body.scrollTop - body.clientHeight < body.clientHeight * 0.6;
+    };
+    if (talk && (meet.landing || atEnd)) last();
+    if (meet.detail?.messages) meet.landing = false;
+    look();
+    body.addEventListener("scroll", look, { passive: true });
+    body.addEventListener("load", () => {
+      if (meet.stick) last();
+      look();
+    }, true);
+    down.addEventListener("click", () => body.scrollTo({ top: body.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
   }
   function sayHTML(m) {
     const table = ["Claude", ...m.agents];
     const to = meet.to ? label(meet.to) : "Toda la mesa";
     return `<footer class="hv-foot hv-compose hm-say">
+      ${meet.joined ? `<p class="hm-joined" role="status">${esc(meet.joined)}</p>` : ""}
       ${meet.tuning ? modelRows(table, m.models || {}) : ""}
+      ${meet.reply ? `<div class="hv-replying">${ICON.reply}<span><b>Respondiendo a ${esc(meet.reply.quote.author)}</b><span>${esc(meet.reply.quote.text)}</span></span><button type="button" class="hv-unreply" aria-label="No responder a ese mensaje">${ICON.close}</button></div>` : ""}
       ${trayHTML()}
       <div class="hv-field"><textarea id="hm-say" rows="1" maxlength="3000" aria-label="Seguir pidiendo en la reuni\xF3n" placeholder="Segu\xED pidiendo en la reuni\xF3n\u2026">${esc(meet.draft)}</textarea>
         <button type="button" class="ns-send hm-send" aria-label="Enviar"${sayReady() ? "" : " disabled"}>${ICON.send}</button></div>
@@ -2764,6 +3354,62 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
         <button type="button" class="ns-chip hm-to" aria-haspopup="menu" aria-label="Para: ${esc(to)}"><span>Para: ${esc(to)}</span>${ICON.chevron}</button><span class="ns-spacer"></span>
         <button type="button" class="ns-chip hm-tune" aria-expanded="${meet.tuning}"><span>${meet.busy === true ? "Enviando\u2026" : "Modelos"}</span>${ICON.chevron}</button></div>
     </footer>`;
+  }
+  async function askSeat(anchor) {
+    if (meet.busy) return;
+    const { id } = meet;
+    if (!meet.seats) await loadSeats().catch(() => void 0);
+    if (meet.id !== id || !meet.detail) return;
+    const m = meet.detail.meeting;
+    const at = anchor.isConnected ? anchor : meetScreen.querySelector(".hm-to");
+    const free = (meet.seats || []).filter((seat) => seat.agent !== "Claude" && !m.agents.includes(seat.agent));
+    const full = m.agents.length >= 8;
+    if (full || !free.length) {
+      openMenu(at, [{ head: full ? "La mesa ya est\xE1 llena: van hasta 8 IAs, adem\xE1s de Claude." : meet.seats ? "Ya est\xE1n todas tus IAs en la mesa." : "No pude cargar el equipo. Prob\xE1 otra vez." }]);
+      return;
+    }
+    openMenu(at, [{ head: "\xBFA qui\xE9n agreg\xE1s a la mesa?" }, ...free.map((seat) => ({ text: label(seat.agent), act: () => addSeat(m, seat.agent) }))]);
+  }
+  async function addSeat(m, agent) {
+    if (meet.busy) return;
+    meet.busy = "seat";
+    meet.note = "";
+    meet.joined = `Agregando a ${label(agent)}\u2026`;
+    keepMeet(paintOpenMeeting);
+    let joined = "";
+    let note = "";
+    try {
+      const detail = await api(`/api/meetings/${encodeURIComponent(m.id)}/join`, { method: "POST", body: { agent } });
+      if (meet.id === m.id) {
+        meet.detail = detail;
+        const { status } = detail.meeting;
+        joined = `${label(agent)} ya est\xE1 en la mesa. ${status === "convocada" ? "Investiga con las dem\xE1s apenas Claude arranque." : status === "investigando" ? "Le pas\xE9 la misma pregunta que a las dem\xE1s." : "Escribile abajo: le llega un resumen de lo que hablaron."}`;
+        if (["opciones", "elegida"].includes(status)) meet.to = agent;
+      }
+    } catch (error) {
+      note = `No pude agregar a ${label(agent)}. ${error.message}`;
+    }
+    meet.busy = false;
+    if (meet.id !== m.id) return;
+    meet.joined = joined;
+    meet.note = note;
+    keepMeet(paintOpenMeeting);
+    if (note) meetScreen.querySelector(".hv-body")?.scrollTo({ top: 1e9 });
+    paintSide();
+  }
+  function replyInMeeting(m, ref) {
+    const quote = ref ? state.quotables[ref] : null;
+    if (ref && !quote) return;
+    const before = meet.reply ? meet.reply.before : meet.to;
+    if (quote) {
+      meet.reply = { quote, before };
+      meet.to = ["Claude", ...m.agents].find((name) => sameName(name, quote.author)) || meet.to;
+    } else {
+      meet.reply = null;
+      meet.to = before;
+    }
+    keepMeet(paintOpenMeeting);
+    meetScreen.querySelector("#hm-say")?.focus();
   }
   function sayReady() {
     return (meet.draft.trim().length > 0 || meet.files.length > 0) && !meet.busy;
@@ -2805,27 +3451,33 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
       ...["Claude", ...m.agents].map((name) => ({ text: label(name), on: meet.to === name, act: () => {
         meet.to = name;
         again();
-      } }))
+      } })),
+      { text: "Agregar otra IA\u2026", note: "Se sienta a esta reuni\xF3n", act: () => askSeat(meetScreen.querySelector(".hm-to")) }
     ]));
+    meetScreen.querySelector(".hm-add")?.addEventListener("click", (event) => askSeat(event.currentTarget));
   }
   async function sayInMeeting(m, quick) {
     if (!quick && !sayReady()) return;
     meet.busy = meet.busy || true;
     meet.note = "";
+    meet.joined = "";
     keepMeet(paintOpenMeeting);
     let sent = false;
     try {
       const attachment_ids = quick ? [] : await uploadFiles();
       const to = quick ? quick.to : meet.to;
+      const quote = quick ? quick.quote : meet.reply?.quote;
       const detail = await api(`/api/meetings/${encodeURIComponent(m.id)}/ask`, {
         method: "POST",
-        body: { text: quick ? quick.text : meet.draft.trim(), to: to ? [to] : [], ...quick?.quote ? { quote: quick.quote } : {}, models: Object.fromEntries(["Claude", ...m.agents].filter((name) => seatOf(name)?.models?.length).map((name) => [name, m.models?.[name] || ""])), attachment_ids }
+        body: { text: quick ? quick.text : meet.draft.trim(), to: to ? [to] : [], ...quote ? { quote } : {}, models: Object.fromEntries(["Claude", ...m.agents].filter((name) => seatOf(name)?.models?.length).map((name) => [name, m.models?.[name] || ""])), attachment_ids }
       });
       sent = true;
       if (meet.id === m.id) {
         meet.detail = detail;
         if (!quick) {
           meet.draft = "";
+          meet.to = meet.reply ? meet.reply.before : meet.to;
+          meet.reply = null;
           dropFiles();
         }
       }
@@ -2840,6 +3492,9 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     paintSide();
   }
   function paintOpenMeeting() {
+    if (paintLater(() => {
+      if (meet.mode === "open") keepMeet(paintOpenMeeting);
+    })) return;
     const detail = meet.detail;
     if (!detail) {
       meetScreen.innerHTML = `<div class="hv">${meetHead("Reuni\xF3n", esc(meet.note || "Cargando\u2026"))}</div>`;
@@ -2856,11 +3511,15 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
       if (name === "Claude") return m.status === "convocada" ? "Por arrancar" : m.status === "investigando" ? "Investiga y modera" : "Dirige";
       if (m.status === "convocada") return "Esperando";
       const row = answers.get(name);
-      if (!row) return "";
+      if (!row) {
+        const asked = (detail.rounds || []).filter((round) => round.to.includes(name));
+        if (!asked.length) return m.consulta_id ? "Reci\xE9n lleg\xF3" : "";
+        return asked.at(-1).answers.some((one) => one.agent === name && one.answered) ? "Contest\xF3" : "Esperando";
+      }
       if (row.answered) return "Contest\xF3";
       return m.status === "investigando" ? "Investigando\u2026" : "Sin respuesta";
     };
-    const steps = MEET_STEPS.map((word2, index) => `<li class="${index < now ? "done" : index === now ? "now" : ""}"${index === now ? ' aria-current="step"' : ""}>${index + 1} \xB7 ${word2}</li>`).join("");
+    const steps = MEET_STEPS.map((word2, index) => `<li class="${index < now ? "done" : index === now ? "now" : ""}"${index === now ? ' aria-current="step"' : ""}><i aria-hidden="true">${index < now ? ICON.check : index + 1}</i><span>${word2}</span>${index < now ? '<span class="hm-sr">, listo</span>' : ""}</li>`).join("");
     const left = m.options.some((_, index) => !taken(index));
     const note = m.status === "convocada" ? window.hermesDe?.waker ? `${label(window.hermesDe.waker)} est\xE1 abriendo a Claude para que la dirija.` : "Claude la arranca apenas lee el chat." : m.status === "investigando" ? "Cada IA investiga por su lado. Cuando contesten, Claude junta todo y te trae las opciones." : reviewing ? "Le\xE9 el plan, cambialo si hace falta y aprobalo. Sin tu aprobaci\xF3n no se ejecuta nada." : m.status === "opciones" ? "Compar\xE1 las opciones y eleg\xED una: se abre como un plan para que lo aprob\xE9s." : left ? "Lo que aprobaste ya tiene su sesi\xF3n. Pod\xE9s sumar otra opci\xF3n cuando quieras." : "Lo que aprobaste ya tiene su sesi\xF3n.";
     const options = m.options.map((option, index) => {
@@ -2881,7 +3540,11 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
           ${!chosen && ["opciones", "elegida"].includes(m.status) ? `<button type="button" class="hm-pickit" data-review="${index}"><span>${plan ? `Seguir con el plan v${plan.version}` : `Elegir ${LETTERS[index]}`} \u2192</span></button>` : ""}
         </article>`;
     }).join("");
-    const replies = (detail.answers || []).filter((row) => row.answer).map((row) => `<details class="hm-reply"><summary><span class="hm-rfig">${figure(row.agent, 22)}</span><span>${esc(label(row.agent))}</span><em>${row.answered ? "Contest\xF3" : "Avance"}</em></summary><p class="hv-text">${textHTML(row.answer)}</p>${row.files?.length ? `<div class="bub only-files hm-files">${filesOf(row.files)}</div>` : ""}</details>`).join("");
+    const replies = (detail.answers || []).filter((row) => row.answer).map((row) => {
+      const key = `a${row.request_id}`;
+      state.quotables[key] = { author: label(row.agent), text: row.answer, ref: key };
+      return `<details class="hm-reply"><summary><span class="hm-rfig">${figure(row.agent, 22)}</span><span>${esc(label(row.agent))}</span><em>${row.answered ? "Contest\xF3" : "Avance"}</em></summary><p class="hv-text">${textHTML(row.answer)}</p>${row.files?.length ? `<div class="bub only-files hm-files">${filesOf(row.files)}</div>` : ""}<button type="button" class="hm-answer" data-reply="${esc(key)}">${ICON.reply}<span>Responder</span></button></details>`;
+    }).join("");
     const [word] = meetStatus(m);
     const sameOpen = meet.painted === `${m.id}:${reviewing}`;
     meet.painted = `${m.id}:${reviewing}`;
@@ -2890,26 +3553,30 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     const compare = options ? `<p class="hm-h2">${m.status === "elegida" ? "Opciones" : "Compar\xE1 las opciones"}</p><div class="hm-options hm-grid">${options}</div>
         ${left && ["opciones", "elegida"].includes(m.status) ? `<button type="button" class="hm-outline hm-none"${meet.busy ? " disabled" : ""}>${meet.busy === "none" ? "Pidiendo otras\u2026" : "Ninguna me convence"}</button>
         <p class="hm-muted hm-center">Solo vos aprob\xE1s el plan, aunque todas las IAs coincidan.</p>` : ""}` : "";
+    const talk = talkHTML(detail);
+    const atEnd = sameOpen && meet.stick;
     repaint(meetScreen, `<div class="hv">
-      ${meetHead("Reuni\xF3n", `${esc(word)} \xB7 ${esc(when(m.created_at))}`)}
+      ${meetHead("Reuni\xF3n", `${esc(word)} \xB7 ${esc(when(m.created_at))}`, filesButton(held, "reuni\xF3n"))}
       <div class="hv-body">
         ${tableHTML(["Claude", ...m.agents], esc(m.topic), stateOf)}
+        <button type="button" class="hm-chip hm-add" aria-haspopup="menu"${meet.busy ? " disabled" : ""}>${ICON.plus}<span>Agregar IA</span></button>
         <ol class="hm-steps" aria-label="Avance de la reuni\xF3n">${steps}</ol>
         <p class="hm-muted hm-center">${esc(note)}</p>
-        <button type="button" class="hm-outline hm-open-files">${ICON.folder}<span>Archivos de la reuni\xF3n</span><small>${held.length}</small></button>
         ${detail.files?.length ? `<div class="bub only-files hm-files">${filesOf(detail.files)}</div>` : ""}
         ${shown ? `<p class="hm-notice ok" role="status">Aprobaste la v${shown.version} de la opci\xF3n ${LETTERS[shown.option]} y ya tiene su sesi\xF3n. Ah\xED ves c\xF3mo avanza.</p>` : ""}
         ${reviewing ? planHTML(m) : `${m.understanding ? `<article class="hv-ask"><p class="hm-kicker">Lo que entendimos</p><p class="hv-text">${textHTML(m.understanding)}</p></article>` : ""}${compare}`}
         ${!reviewing && replies ? `<p class="hm-h2">Lo que trajo cada IA</p>${replies}` : ""}
         ${m.status === "elegida" && !(detail.sessions || []).length ? '<button type="button" class="hm-pickit hm-chat">Ir al chat</button>' : ""}
-        ${talkHTML(detail)}
+        ${talk}
         ${meet.note ? `<p class="hm-error" role="status">${esc(meet.note)}</p>` : ""}
       </div>
+      <div class="hm-end"><button type="button" class="hm-down" hidden>${ICON.chevron}<span>Ir a lo \xFAltimo</span></button></div>
       ${sayHTML(m)}
     </div>`, sameOpen);
+    followTalk(Boolean(talk) && !reviewing, atEnd);
     bindMeetCommon();
     bindSay(m);
-    meetScreen.querySelector(".hm-open-files")?.addEventListener("click", () => openViewer(held, { title: "Archivos de la reuni\xF3n" }));
+    meetScreen.querySelector(".hv-folder")?.addEventListener("click", () => openViewer(held, { title: "Archivos de la reuni\xF3n", about: m.topic }));
     meetScreen.querySelectorAll("[data-review]").forEach((button) => button.addEventListener("click", () => openPlan(m, Number(button.dataset.review))));
     meetScreen.querySelectorAll("[data-session]").forEach((button) => button.addEventListener("click", () => showSession(button.dataset.session)));
     meetScreen.querySelector(".hm-none")?.addEventListener("click", async () => {
@@ -2921,11 +3588,10 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     bindChoices(meetScreen, (ref, text) => {
       const quote = state.quotables[ref];
       if (quote) sayInMeeting(m, { text, to: "Claude", quote });
-    }, () => {
-      meet.to = "Claude";
-      keepMeet(paintOpenMeeting);
-      meetScreen.querySelector("#hm-say")?.focus();
-    });
+    }, (ref) => replyInMeeting(m, ref));
+    bindReplies(meetScreen.querySelector(".hv-log"), (ref) => replyInMeeting(m, ref));
+    meetScreen.querySelector(".hv-unreply")?.addEventListener("click", () => replyInMeeting(m, null));
+    meetScreen.querySelectorAll(".hm-answer").forEach((button) => button.addEventListener("click", () => replyInMeeting(m, button.dataset.reply)));
     meetScreen.querySelector(".hm-chat")?.addEventListener("click", () => {
       const to = m.continuing.length === 1 ? m.continuing[0] : "Claude";
       leaveMeeting();
@@ -2966,7 +3632,8 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     const tasks = snapshot?.tasks || [];
     const meetings = (snapshot?.meetings || []).map((row) => `${row.id}:${row.status}`).join(",");
     const talk = (snapshot?.session_activity || []).map((row) => `${row.task_id}:${row.last_id}`).join(",");
-    const key = `${tasks.length}|${tasks.map((task) => `${task.id}:${task.status}:${task.updated_at}`).join(",")}|${meetings}|${talk}|${bridge()?.unread() || 0}|${document.body.dataset.view}`;
+    if (shelf.ids && shelf.ids.join() === (snapshot?.archived || []).join()) shelf.ids = null;
+    const key = `${tasks.length}|${tasks.map((task) => `${task.id}:${task.status}:${task.updated_at}`).join(",")}|${meetings}|${(snapshot?.archived || []).join()}|${talk}|${bridge()?.unread() || 0}|${document.body.dataset.view}`;
     if (key !== paintedKey) {
       paintedKey = key;
       if (!list.querySelector(".hs-new, .hs-rename")) paintSide();
@@ -3002,6 +3669,7 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
       if (document.body.dataset.view === "kit") paintKit();
     },
     openCard,
+    openPulse,
     showSession,
     showMeeting,
     newMeeting,
@@ -3010,11 +3678,13 @@ ${m.understanding}` : ""].filter(Boolean).join("\n\n"), owner(), m.created_at);
     openKit,
     openMe,
     bindReplies,
+    replyIcon: ICON.reply,
     quoteHTML,
     choicesHTML,
     bindChoices,
     pickedIn,
     openViewer,
+    openFile,
     onSnapshot(snapshot) {
       onSnapshot(snapshot);
       if (resumed) return;

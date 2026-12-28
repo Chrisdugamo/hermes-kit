@@ -123,7 +123,7 @@
     #faceid-cover .fc-lead { margin: 12px 0 0; font-size: 15px; line-height: 1.5; color: rgba(245, 245, 245, 0.74); }
     #faceid-cover .fc-note { margin: 20px 0 0; width: 100%; padding: 14px 16px; border-radius: 16px; background: rgba(224, 168, 46, 0.14); font-size: 14px; line-height: 1.45; color: #f0cf8a; text-align: left; }
     #faceid-cover button { margin-top: 32px; width: 100%; height: 54px; border: 0; border-radius: 999px; background: #f5f5f5; color: #111; font: inherit; font-size: 16px; font-weight: 600; }
-    #faceid-cover button:focus-visible { outline: 3px solid #8ab4f8; outline-offset: 3px; }
+    #faceid-cover button:focus-visible { outline: 2px solid rgba(245, 245, 245, 0.6); outline-offset: 3px; }
     #faceid-cover button:disabled { opacity: 0.6; }`;
   let cover = null;
   function markInside() {

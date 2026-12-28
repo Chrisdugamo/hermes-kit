@@ -331,6 +331,11 @@ CREATE TABLE IF NOT EXISTS wakes (
   note TEXT
 );
 CREATE INDEX IF NOT EXISTS wakes_agent ON wakes (agent_key, sent_at);
+CREATE TABLE IF NOT EXISTS session_shelf (
+  id TEXT PRIMARY KEY,
+  state TEXT NOT NULL,
+  at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS wakes_subject ON wakes (subject);
 CREATE TABLE IF NOT EXISTS threads (
   agent_key TEXT NOT NULL,
@@ -367,6 +372,12 @@ function ensureSqliteV4(db) {
     db.exec("ALTER TABLE talks ADD COLUMN parent TEXT");
   }
   widenChatAuthors(db);
+  for (const table of ["updates", "events"]) {
+    db.exec(`DROP TRIGGER IF EXISTS ${table}_immutable_delete;
+      CREATE TRIGGER ${table}_immutable_delete BEFORE DELETE ON ${table}
+      WHEN NOT EXISTS (SELECT 1 FROM session_shelf WHERE id = OLD.task_id AND state = 'deleted')
+      BEGIN SELECT RAISE(ABORT, '${table} are immutable'); END;`);
+  }
   const chatCols = db.prepare("PRAGMA table_info(chat_messages)").all();
   if (!chatCols.some((col) => col.name === "agent")) {
     db.exec("ALTER TABLE chat_messages ADD COLUMN agent TEXT");
@@ -686,6 +697,11 @@ CREATE TABLE IF NOT EXISTS wakes (
   note text
 );
 CREATE INDEX IF NOT EXISTS wakes_agent ON wakes (agent_key, sent_at);
+CREATE TABLE IF NOT EXISTS session_shelf (
+  id text primary key,
+  state text not null,
+  at text not null
+);
 CREATE INDEX IF NOT EXISTS wakes_subject ON wakes (subject);
 CREATE TABLE IF NOT EXISTS threads (
   agent_key text not null,
