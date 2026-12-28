@@ -1892,7 +1892,7 @@ ${task.context}` : "";
       bridge()?.reloadBots();
     }
     if (window.hermesDe) window.hermesDe.waker = view.waker?.name || null;
-    const key = JSON.stringify([view.owner, view.waker, view.grok, view.platforms.map((row) => [row.status, row.link, row.agents])]);
+    const key = JSON.stringify([view.owner, view.waker, view.lists, view.platforms.map((row) => [row.status, row.link, row.agents])]);
     if (key === kit.key || document.body.dataset.view !== "kit") return;
     kit.key = key;
     paintKit();
@@ -2034,17 +2034,20 @@ ${task.context}` : "";
       <ul>${rows}</ul>${waker.pasted ? `<button type="button" class="kit-swap small" data-kit="wakerOff">Desconectar a ${esc(label(waker.name))}</button>` : ""}</section>`;
   }
   function agentsHTML(view, done) {
-    const row = view.platforms.find((item) => item.id === "grok");
-    const { at, looked, asked, can } = view.grok;
-    if (!done && !at) return "";
-    const late = !at || Date.now() - Date.parse(at) > 36e5;
-    const last = [at, looked].filter(Boolean).sort().at(-1);
-    const waiting = asked && (!last || asked > last) && Date.now() - Date.parse(asked) < 9e5;
-    const said = [at && `Grok Bot: lista completa ${ago(at)}.`, looked && `Claude, ChatGPT y Gemini: revisadas ${ago(looked)}.`].filter(Boolean).join(" ");
-    return `<section class="kit-extra"><h3>Todos tus agentes</h3><p>Los que cre\xE1s en tus IAs aparecen ac\xE1, y los que cre\xE1s ac\xE1 se crean all\xE1. Solo vos los ves.</p>
-      ${said || waiting ? `<p>${waiting ? "Buscando\u2026 Los nuevos aparecen ac\xE1 solos." : esc(said)}</p>` : ""}
-      ${can ? `<button type="button" class="kit-copy" data-kit="agents"${kit.busy || waiting ? " disabled" : ""}>${waiting ? "Buscando\u2026" : "Buscar agentes nuevos"}</button>` : "<p>Para que se busquen solos en todas, conect\xE1 tu Grok Bot en \xABQue trabajen solas\xBB.</p>"}
-      ${late && row.sync && row.agents.length ? `<button type="button" class="kit-copy" data-kit="sync">${ICON.copy}<span>${kit.copied === "sync" ? "Copiado. Pegalo en el chat" : "Copiar mensaje para que los de Grok lleguen solos"}</span></button>` : ""}</section>`;
+    const { can, rows } = view.lists;
+    if (!done && !rows.some((row) => row.at)) return "";
+    const sync = view.platforms.find((item) => item.id === "grok").sync;
+    const names = (list2) => list2.length > 2 ? `${list2.slice(0, 2).join(", ")} y ${list2.length - 2} m\xE1s` : list2.join(" y ");
+    const items = rows.map((row) => {
+      const said = row.waiting ? "Buscando\u2026" : !row.at ? "Sin revisar todav\xEDa" : [`Al d\xEDa ${ago(row.at)}`, row.added.length && `entr\xF3 ${names(row.added)}`, row.removed.length && `sali\xF3 ${names(row.removed)}`].filter(Boolean).join(" \xB7 ");
+      const copy = !can && (row.message || sync);
+      const text = row.waiting ? "Buscando" : copy ? kit.copied === `lista-${row.id}` ? "Copiado" : "Copiar" : "Actualizar";
+      return `<li><span class="kit-fig">${KIT_FIGURE[row.id](32)}</span><span class="kit-words"><strong>${esc(row.label)}</strong><small>${esc(said)}</small></span>
+        ${can || copy ? `<button type="button" class="kit-try" data-lista="${row.id}"${kit.busy || row.waiting ? " disabled" : ""} aria-label="${text} los agentes de ${esc(row.label)}">${text}</button>` : ""}</li>`;
+    }).join("");
+    const all = rows.every((row) => row.waiting);
+    return `<section class="kit-extra kit-wakes"><h3>Todos tus agentes</h3><p>${can ? "Los nuevos entran, los que cambiaste se actualizan y los que borraste all\xE1 salen." : "Copi\xE1 el mensaje y mand\xE1selo a esa IA. Con tu Grok Bot en \xABQue trabajen solas\xBB, lo hace un solo toque."} Solo vos los ves.</p>
+      <ul>${items}</ul>${can && rows.length > 1 ? `<button type="button" class="kit-copy kit-all" data-kit="agents"${kit.busy || all ? " disabled" : ""}>${all ? "Buscando\u2026" : "Actualizar todas"}</button>` : ""}</section>`;
   }
   function shownLink(row) {
     return row.keyed && !kit.bare ? String(row.link || "").replace(/\/[^/]{20,}\/mcp$/, "/\u2022\u2022\u2022\u2022\u2022\u2022/mcp") : String(row.link || "");
@@ -2077,7 +2080,6 @@ ${task.context}` : "";
 
 ${row.sync}` : row.message, row.chat, "message"),
       agents: () => kitSend("/api/kit/agentes", {}),
-      sync: () => copyAnd(kit.view.platforms.find((item) => item.id === "grok").sync, "https://grok.com", "sync"),
       waker: () => {
         kit.waker = !kit.waker;
         kit.note = "";
@@ -2126,6 +2128,12 @@ ${row.sync}` : row.message, row.chat, "message"),
       }
     };
     kitScreen.querySelectorAll("[data-kit]").forEach((button) => button.addEventListener("click", () => go[button.dataset.kit]()));
+    kitScreen.querySelectorAll("[data-lista]").forEach((button) => button.addEventListener("click", () => {
+      const id = button.dataset.lista;
+      if (kit.view.lists.can) return kitSend("/api/kit/agentes", { platform: id });
+      const item = kit.view.platforms.find((one) => one.id === id);
+      return copyAnd(id === "grok" ? item.sync : kit.view.lists.rows.find((one) => one.id === id).message, item.chat, `lista-${id}`);
+    }));
     kitScreen.querySelectorAll("[data-try]").forEach((button) => button.addEventListener("click", () => kitSend("/api/kit/waker/probar", { name: button.dataset.try })));
     kitScreen.querySelectorAll("[data-waker]").forEach((input) => input.addEventListener("input", () => {
       kit[input.dataset.waker] = input.value;

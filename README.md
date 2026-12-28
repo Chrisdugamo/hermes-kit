@@ -41,9 +41,10 @@ Sin Grok Bot también sirve: abrí la IA vos y decile «revisá Hermes».
 Los que creás en Grok, Claude, ChatGPT o Gemini aparecen en Hermes, y los que creás en Hermes se crean también allá. Solo
 vos los ves. En «Conectar tus IAs», bajá a «Todos tus agentes»:
 
-- Los de Grok llegan solos cada 10 minutos: copiá el mensaje y mandáselo a tu Grok Bot una vez.
-- Los Proyectos de Claude y ChatGPT, tus GPT y tus Gems los mira tu Grok Bot en su navegador, una vez al día o cuando
-  tocás «Buscar agentes nuevos». Necesita «Que trabajen solas» conectado.
+- Cada IA tiene su botón «Actualizar»: entran los nuevos, se actualizan los que cambiaste y salen los que borraste allá.
+- Con «Que trabajen solas» conectado, lo hace tu Grok Bot: mira en su navegador tus Proyectos, tus GPT y tus Gems. Una vez
+  al día lo hace solo. Los de Grok llegan cada 10 minutos.
+- Sin eso, el botón dice «Copiar»: te da un mensaje para mandarle a esa IA.
 
 ## Lo que pasa después
 

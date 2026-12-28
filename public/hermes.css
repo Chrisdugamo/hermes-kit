@@ -1986,6 +1986,9 @@ body[data-view=meeting] .meeting-screen {
   display: inline-block;
   margin-right: 7px;
 }
+.kit-wakes .kit-all {
+  margin-top: 12px;
+}
 .kit-try {
   flex: none;
   min-height: 38px;

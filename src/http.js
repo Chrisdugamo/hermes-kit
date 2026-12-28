@@ -36,7 +36,7 @@ import { notifyAll, rememberHome, vapidKeys } from "./push.js";
 import { createMcpServer } from "./server.js";
 import { cleanKey } from "./config.js";
 import { agentOptions, createAgent, removeAgent } from "./agents.js";
-import { askList, receiveList, registerFoundAgents } from "./team-sync.js";
+import { askLists, receiveList, registerFoundAgents } from "./team-sync.js";
 import { requestRoutineChange } from "./routines.js";
 import { askPage, backPage, invitePage, PAGE_HEADERS, stopPage } from "./permiso-pagina.js";
 import { challenge, decide, DOOR, keyOpens, metadata, readAsk, register, RESOURCE, ticket, ticketFits, trade } from "./permiso.js";
@@ -643,7 +643,7 @@ async function serveKitDoor(req, res, store, token, hit) {
       registerIntroduce(mcp, store, hit.platform);
       if (hit.platform === "grok") {
         registerWakeFailed(mcp, store);
-        registerFoundAgents(mcp, store);
+        registerFoundAgents(mcp, store, `${origin}/ia/grok/${hit.secret}/agentes`);
       }
       return mcp;
     }
@@ -733,7 +733,7 @@ async function serveKit(req, res, url, store, token) {
       return;
     }
     if (rest === "/agentes") {
-      await servePanelRead(res, async () => (await askList(store, body.quiet === true), body.quiet === true ? { ok: true } : view()));
+      await servePanelRead(res, async () => (await askLists(store, { quiet: body.quiet === true, platform: body.platform }), body.quiet === true ? { ok: true } : view()));
       return;
     }
     if (rest === "/paste") {

@@ -144,7 +144,7 @@ async function createAgent(store, input, now = /* @__PURE__ */ new Date()) {
         `${ownerName()} quiere un agente nuevo en Grok Bot. Nombre: ${name}.`,
         `Qu\xE9 hace: ${about}`,
         arquetipo ? `Instrucciones de ${ownerName()} para el agente (su arquetipo): ${arquetipo}` : "",
-        `Crealo en Grok Bot con su figura y su color, para que ${ownerName()} lo vea tambi\xE9n ah\xED, y despu\xE9s ${maker.own ? "mand\xE1 la lista completa de agentes a Hermes con POST /api/bots/sync (con about y routines)" : "mand\xE1 la lista completa de tus agentes a Hermes con introduce_team, cada uno con su figura (shape) y su color"}, para que aparezca en el panel. Si no lo pod\xE9s crear vos, decilo en la tarjeta y explic\xE1 en qu\xE9 parte de Grok Bot se crea.`
+        `Crealo en Grok Bot con su figura y su color, para que ${ownerName()} lo vea tambi\xE9n ah\xED, y despu\xE9s ${maker.own ? "mand\xE1 la lista completa de agentes a Hermes con POST /api/bots/sync (con about y routines)" : "sumalo a Hermes con found_agents (platform grok), con su figura (shape) y su color"}, para que aparezca en el panel. Si no lo pod\xE9s crear vos, decilo en la tarjeta y explic\xE1 en qu\xE9 parte de Grok Bot se crea.`
       ].filter(Boolean).join("\n"),
       done_criteria: `\xAB${name}\xBB existe en Grok Bot y aparece en la lista de agentes de Hermes.`,
       assignee: maker.name,

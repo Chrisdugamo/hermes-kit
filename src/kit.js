@@ -5,7 +5,7 @@ import { PROGRAM, wakerView } from "./despertar.js";
 import { isDot, loadDot } from "./dot.js";
 import { BoardError } from "./errors.js";
 import { ARQUETIPO_MAX } from "./ficha.js";
-import { grokList, syncMessage } from "./team-sync.js";
+import { agentLists, noteIntroduced, syncMessage } from "./team-sync.js";
 import { isManagerName, MANAGER_KEY, MANAGER_LABEL } from "./manager.js";
 import { MEMORY_TEXT_MAX, saveMemory } from "./memory.js";
 import { OWNER_MAX, ownerName, ownerSet, saveOwner, saveSetting } from "./perfil.js";
@@ -240,6 +240,7 @@ function registerIntroduce(server, store, platform) {
     async (args) => {
       try {
         const done = await introduce(store, platform, args.agents, "conector");
+        await noteIntroduced(store.sql, platform, done.added);
         const names = [...done.added, ...done.updated, ...done.already];
         return {
           content: [{ type: "text", text: JSON.stringify({
@@ -349,7 +350,7 @@ async function kitView(store, token, origin) {
   };
   return {
     owner: ownerSet(),
-    grok: await grokList(store.sql),
+    lists: await agentLists(store),
     waker: await wakerView(store.sql),
     platforms: KIT_PLATFORMS.map((id) => {
       const row = rows.get(id);
