@@ -3,6 +3,7 @@ import { whenItAnswers } from "./despertar.js";
 import { BoardError } from "./errors.js";
 import { isDuetName, isManagerName, MANAGER_LABEL } from "./manager.js";
 import { ownerName, perfil, personal, untouchable } from "./perfil.js";
+import { jobHolders, jobOf } from "./puestos.js";
 const CONSULTA_MAX_AGENTS = 12;
 const ROLE_TEXT_MAX = 600;
 const KIT_PLATFORM = { claude: "Claude", chatgpt: "ChatGPT", grok: "Grok Bot", gemini: "Gemini" };
@@ -25,16 +26,19 @@ async function teamDirectory(store, dot) {
   const roles = await storedRoles(store.sql);
   const archetypes = await storedArchetypes(store.sql);
   const bots = await currentBots(store.sql);
+  const holders = await jobHolders(store.sql);
   const describe = (name, fallback) => {
     const row = roles.get(keyOf(name));
     return { does: row?.does || perfil().roles[keyOf(name)] || fallback, does_not: row?.does_not ?? "", arquetipo: archetypes.get(keyOf(name)) ?? "" };
   };
   const members = bots.filter((bot) => !dot || keyOf(bot.name) !== keyOf(dot.name)).filter((bot) => !isDuetName(bot.name) && !isManagerName(bot.name)).map((bot) => {
     if (bot.kit) {
+      const job = jobOf(holders, bot.name);
+      const said = [job ? `${job.label}: ${job.does}` : "", bot.about ?? ""].filter(Boolean).join(" ");
       return {
         agent: bot.name,
         platform: KIT_PLATFORM[bot.kit],
-        ...describe(bot.name, bot.about || "Sin descripci\xF3n todav\xEDa."),
+        ...describe(bot.name, said || "Sin descripci\xF3n todav\xEDa."),
         consultas_only: consultasOnly(bot.name),
         answers: ""
       };

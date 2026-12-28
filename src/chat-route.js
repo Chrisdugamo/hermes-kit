@@ -10,6 +10,7 @@ import { downloadFile, FILE_PATH, fileIdOf, linkedFileIds, mustBeKnownFile, tidy
 import { DUET_NAME, isDuetName, isManagerName, MANAGER_LABEL } from "./manager.js";
 import { notifyChatReply } from "./push.js";
 import { ownerName, ownerSet } from "./perfil.js";
+import { executorName } from "./puestos.js";
 const DAY_MS = 24 * 60 * 6e4;
 const ELON_LABEL = "Elon Bot";
 const IMAGE_INLINE_MAX = 24e5;
@@ -21,7 +22,10 @@ async function resolveRecipient(store, raw) {
   const wanted = raw?.trim() ?? "";
   const introduced = isManagerName(wanted) ? null : await findKitAgent(store.sql, wanted);
   if (introduced) return { kind: "kit", name: introduced.name, stored: introduced.name };
-  if (!wanted || isElonName(wanted)) return { kind: "elon", name: ELON_LABEL, stored: null };
+  if (!wanted || isElonName(wanted)) {
+    const here = await executorName(store.sql);
+    return here === ELON_LABEL ? { kind: "elon", name: ELON_LABEL, stored: null } : { kind: "kit", name: here, stored: here };
+  }
   if (offLimits(wanted)) {
     throw new BoardError("invalid_input", `A \xAB${wanted}\xBB lo maneja ${ownerName()} en persona: no se le escribe por Hermes.`);
   }

@@ -1,20 +1,21 @@
 import { z } from "zod";
 import { notifyAgent } from "./agent-notify.js";
 import { filesToSend } from "./chat-route.js";
-import { loadChatWebhook } from "./chat-webhook.js";
 import { wakeClaude, wakeOnMessage } from "./claude-cloud.js";
+import { loadWaker } from "./despertar.js";
 import { agentKey, filesHandedOver, workedOnIt } from "./expediente.js";
 import { isDuetName, isManagerName, MANAGER_KEY, MANAGER_LABEL } from "./manager.js";
 import { ownerSet } from "./perfil.js";
+import { executorName } from "./puestos.js";
 const REVIEWER = "Elon Bot";
 const nameOf = (name) => isManagerName(name) ? MANAGER_LABEL : agentKey(name) === agentKey(REVIEWER) ? REVIEWER : name.split(/\s+-\s+/u)[0] || name;
 const isOwner = (name) => agentKey(name) === "owner" || ownerSet() !== "" && agentKey(name) === agentKey(ownerSet());
 function howToProve(taskId) {
   return `Al mandarla, dej\xE1 el comprobante en esta misma tarjeta (${taskId}): post_update con status needs_review y proof con ad\xF3nde y cu\xE1ndo sali\xF3. Con eso se cierra sola.`;
 }
-function pickReviewer(task, made) {
+async function pickReviewer(store, task, made) {
   const asker = task.requested_by?.trim() || MANAGER_KEY;
-  const candidates = [...loadChatWebhook() ? [REVIEWER] : [], ...isDuetName(asker) ? [] : [asker], MANAGER_KEY];
+  const candidates = [...await loadWaker(store.sql) ? [await executorName(store.sql)] : [], ...isDuetName(asker) ? [] : [asker], MANAGER_KEY];
   return candidates.find((name) => !made(name) && !isOwner(name)) ?? null;
 }
 async function openReview(store, taskId) {
@@ -24,7 +25,7 @@ async function openReview(store, taskId) {
   const known = [];
   for (const id of delivery ? filesHandedOver(delivery) : []) if (await store.attachmentMeta(id)) known.push(id);
   if (!delivery || known.length === 0) return null;
-  const reviewer = pickReviewer(task, (name) => workedOnIt(task, updates, name) || agentKey(name) === agentKey(delivery.author));
+  const reviewer = await pickReviewer(store, task, (name) => workedOnIt(task, updates, name) || agentKey(name) === agentKey(delivery.author));
   if (!reviewer) return null;
   await store.askReview(task.id, reviewer);
   const { lines, attachments } = await filesToSend(store, known.slice(0, 6));

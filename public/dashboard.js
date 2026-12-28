@@ -204,7 +204,7 @@ const composer = `<form class="composer"><div class="pill-input"><button class="
 const chatBar = `<header class="bar chat-head"><button class="round" aria-label="Cerrar">\xD7</button><div class="peer"><span class="peer-face" aria-hidden="true"></span><span class="peer-text"><h1 class="peer-name">Elon Bot</h1><span class="peer-sub"></span></span></div><span class="round ghost" aria-hidden="true"></span></header>`;
 const chat = (empty) => `<div class="chat">${chatBar}
         <div class="chat-body ${empty ? "" : "thread"}">
-        ${empty ? `<div class="hero-chat">${ball(96, "#f5f5f5", false)}<p class="hi">Hola Owner</p><h2 class="ask">\xBFQu\xE9 hacemos hoy?</h2></div>` : `<div class="log">
+        ${empty ? `<div class="hero-chat">${ball(96, "#f5f5f5", false)}<p class="hi">Hola${window.hermesDe?.owner ? ` ${String(window.hermesDe.owner).replace(/[&<>"]/g, "")}` : ""}</p><h2 class="ask">\xBFQu\xE9 hacemos hoy?</h2></div>` : `<div class="log">
           <div class="msg mine">\xBFEn qu\xE9 qued\xF3 el diff del panel?</div>
           <div class="msg agent"><span class="ava empty"></span><div class="bubble-agent">Agenda tiene el 401.</div></div>
           <div class="msg agent"><span class="ava">${ball(24, "#f5f5f5", false)}</span><div class="bubble-agent">No toco Proyecto A.</div></div>
@@ -950,6 +950,7 @@ function lineInk(name) {
 function loadBots() {
   return fetch("/api/bots").then((response) => response.ok ? response.json() : null).then((data) => {
     if (!data?.bots) return;
+    if (window.hermesDe && Array.isArray(data.chat)) window.hermesDe.chat = data.chat;
     rememberBots(data.bots);
     refreshFigures();
   }).catch(() => void 0);
@@ -1682,7 +1683,12 @@ function chatTargets() {
     list.push({ to: label, label, hint: row.hint });
   });
   if (!list.length) list.push({ to: "Claude", label: "Claude", hint: "La cabeza del equipo" });
-  Object.keys(botKits).filter((key) => botKits[key] && botNames[key]).forEach((key) => list.push({ to: botNames[key], label: labelOf(botNames[key]), hint: opener || "Lo lee cuando se lo ped\xEDs en su chat" }));
+  Object.keys(botKits).filter((key) => botKits[key] && botNames[key]).forEach((key) => {
+    const how = opener || "Lo lee cuando se lo ped\xEDs en su chat";
+    const placed = list.find((row) => row.to === botNames[key]);
+    if (placed) placed.hint = `${placed.hint} \xB7 ${how}`;
+    else list.push({ to: botNames[key], label: labelOf(botNames[key]), hint: how });
+  });
   Object.keys(botKinds).filter((key) => ["codex", "claude", "gemini"].includes(botKinds[key]) && botNames[key] && !botKits[key]).forEach((key) => list.push({ to: botNames[key], label: labelOf(botNames[key]), hint: opener || "Lo despierta tu Mac al momento" }));
   return list;
 }

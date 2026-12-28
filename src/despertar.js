@@ -6,6 +6,7 @@ import { chatToOwner } from "./chat-route.js";
 import { loadChatWebhook, postAddressedWebhook } from "./chat-webhook.js";
 import { isDot, loadDot } from "./dot.js";
 import { BoardError } from "./errors.js";
+import { mainOf } from "./puestos.js";
 import { chatAddress, keepThread, placeOf, threadOf } from "./hilos.js";
 import { isDuetName, isManagerName, MANAGER_KEY, MANAGER_LABEL } from "./manager.js";
 import { ownerName, saveSetting } from "./perfil.js";
@@ -47,7 +48,7 @@ async function loadWaker(sql, env = process.env) {
   const sealed = await setting(sql, "waker_key");
   const key = sealed ? unseal(sealed, env) : null;
   if (!url || !key) return null;
-  const grok = (await listKitAgents(sql)).find((agent) => agent.platform === "grok" && agent.main);
+  const grok = mainOf(await listKitAgents(sql), "grok");
   return { name: grok?.name ?? "Grok Bot", config: { url, secret: key, bearer: key }, pasted: true };
 }
 function publicAddress(raw) {

@@ -1022,6 +1022,12 @@ body[data-view=session] .session-screen {
 .hf-arq .hf-sub h4 {
   margin: 0;
 }
+.hf-job {
+  margin: 4px 0 10px;
+  color: var(--warm-2);
+  font-size: 14px;
+  text-align: center;
+}
 .hf-sub {
   display: flex;
   align-items: center;
@@ -3060,6 +3066,26 @@ body[data-view=kit] .kit-screen {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+.kit-words .kit-job {
+  color: var(--warm-1, #e8e6e0);
+  font-size: 12px;
+  opacity: .82;
+}
+.kit-role {
+  margin: 0 auto 18px;
+  max-width: 34ch;
+  color: var(--warm-2);
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: center;
+}
+.kit-role strong {
+  display: block;
+  margin-bottom: 3px;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
 }
 .kit-faces {
   display: flex;

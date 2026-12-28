@@ -5,6 +5,7 @@ import { loadDot } from "./dot.js";
 import { BoardError } from "./errors.js";
 import { isManagerName, MANAGER_KEY, MANAGER_LABEL } from "./manager.js";
 import { readMemory } from "./memory.js";
+import { jobHolders, jobOf } from "./puestos.js";
 import { grokAgent, pendingRoutineRequests } from "./routines.js";
 import { MODELS } from "./sessions.js";
 import { teamDirectory } from "./team.js";
@@ -47,6 +48,10 @@ function sourceOf(platform) {
   return "Claude Code";
 }
 async function agentCard(store, rawName) {
+  const card = await cardOf(store, rawName);
+  return { ...card, job: jobOf(await jobHolders(store.sql), card.agent)?.label ?? "" };
+}
+async function cardOf(store, rawName) {
   const name = String(rawName ?? "").trim();
   if (!name) throw new BoardError("invalid_input", "Falta el agente.");
   if (isManagerName(name)) {

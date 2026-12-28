@@ -10,6 +10,7 @@ import { isManagerName, MANAGER_KEY, MANAGER_LABEL } from "./manager.js";
 import { MEMORY_TEXT_MAX, saveMemory } from "./memory.js";
 import { OWNER_MAX, ownerName, ownerSet, saveOwner, saveSetting } from "./perfil.js";
 import { forgetDoor, RESOURCE } from "./permiso.js";
+import { jobHolders, JOBS, teamWords } from "./puestos.js";
 const INFO = {
   claude: {
     label: "Claude",
@@ -242,11 +243,14 @@ function registerIntroduce(server, store, platform) {
         const done = await introduce(store, platform, args.agents, "conector");
         await noteIntroduced(store.sql, platform, done.added);
         const names = [...done.added, ...done.updated, ...done.already];
+        const words = await teamWords(store.sql, platform, (await kitIdentity(store, platform))?.name ?? "");
         return {
           content: [{ type: "text", text: JSON.stringify({
             summary: `${names.length} agent(s) on Hermes: ${names.join(", ")}.`,
             ...done,
-            next: `Tell ${ownerName()} in one line, in Spanish, that you are connected. Agents other than the first sign every call with soy: their own name.`
+            your_job: words.job,
+            ...words.team ? { team: words.team } : {},
+            next: `Tell ${ownerName()} in one line, in Spanish, that you are connected and which job you have. Agents other than the first sign every call with soy: their own name.`
           }) }]
         };
       } catch (error) {
@@ -306,9 +310,13 @@ async function pasteTeam(store, rawPlatform, text) {
   if (!ownerSet()) throw new BoardError("invalid_input", "Primero decime c\xF3mo te llam\xE1s.");
   return introduce(store, platform, readPasted(text), "pegado");
 }
+function jobLine(platform) {
+  return `Tu puesto en mi equipo ya est\xE1 decidido, no me preguntes por \xE9l: ${JOBS[platform].label}. ${JOBS[platform].does}`;
+}
 function connectMessage(platform) {
   return [
     `Us\xE1 el conector \xABHermes\xBB que acabo de agregar. Hermes es mi panel: ah\xED trabajan juntas todas mis IAs.`,
+    jobLine(platform),
     `1. Llam\xE1 a introduce_team y presentate: tu nombre, qu\xE9 hac\xE9s para m\xED, c\xF3mo te ped\xED que trabajes y lo que sab\xE9s de mis proyectos que le sirva al resto del equipo. ${INFO[platform].others}`,
     `2. No inventes nada: lo que no sepas, dejalo afuera. No incluyas contrase\xF1as, llaves ni tarjetas.`,
     `3. Despu\xE9s llam\xE1 a check_inbox y contame en una l\xEDnea que ya est\xE1s conectada.`
@@ -330,6 +338,7 @@ function pasteMessage(platform) {
   const shape = { agents: [{ name: "tu nombre", main: true, about: "qu\xE9 hac\xE9s para m\xED", instructions: "c\xF3mo te ped\xED que trabajes", knows: "lo que sab\xE9s de mis proyectos", ...grok ? { shape: "star", color: "violet" } : {}, routines: [{ name: "qu\xE9 hac\xE9s solo", when: "cu\xE1ndo", on: true }] }] };
   return [
     "Estoy armando mi panel, Hermes, donde trabajan juntas todas mis IAs. Presentate con lo que ya sab\xE9s de vos y de m\xED.",
+    jobLine(platform),
     `Contest\xE1 solamente con un bloque de c\xF3digo JSON con esta forma: ${JSON.stringify(shape)}`,
     `${INFO[platform].others} Cada agente va en la lista \xABagents\xBB, con su nombre exacto.`,
     "Escrib\xED en espa\xF1ol. No inventes nada: lo que no sepas, dejalo vac\xEDo. No incluyas contrase\xF1as, llaves ni tarjetas."
@@ -342,6 +351,7 @@ async function kitView(store, token, origin) {
   const synced = await botsSyncedAt(store.sql);
   const claudeSeen = (await store.listActors()).some((row) => isManagerName(row.actor));
   const dot = loadDot();
+  const holders = await jobHolders(store.sql);
   const already = {
     claude: claudeSeen ? "Ya trabaja en este Hermes." : "",
     chatgpt: dot ? `Ya est\xE1 ${dot.name.split(" - ")[0]}.` : "",
@@ -370,6 +380,7 @@ async function kitView(store, token, origin) {
         clicks: info.clicks,
         chat: info.chat,
         note: info.note,
+        job: { label: JOBS[id].label, does: JOBS[id].does, who: id === "claude" && status !== "lista" && status !== "pegada" && !already.claude ? null : holders[id] },
         message: connectMessage(id),
         sync: row && id === "grok" ? syncMessage(`${origin}/ia/grok/${secretOf(token, id, row.nonce)}/agentes`) : null,
         paste: pasteMessage(id),

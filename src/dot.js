@@ -12,6 +12,7 @@ import { agentKey } from "./expediente.js";
 import { isManagerName, MANAGER_LABEL } from "./manager.js";
 import { MEMORY_INSTRUCTIONS } from "./memory.js";
 import { registerMemoryTools } from "./memory-tools.js";
+import { executorName, imagesName } from "./puestos.js";
 import { CONSULTA_INSTRUCTIONS, FILE_RULES, registerTeamTools } from "./team-tools.js";
 import { deliveriesToReview, howToProve, openReview, registerReviewTool, reviewAfterDelivery, tellReviewer } from "./review.js";
 import { notifyAgent } from "./agent-notify.js";
@@ -91,10 +92,11 @@ async function resolveAgent(store, dot, raw) {
     throw new BoardError("invalid_input", `No se puede contactar a \xAB${wanted}\xBB: ${ownerName()} lo maneja en persona.`);
   }
   if (isClaudeName(wanted)) return "Claude";
-  if (isElonName(wanted)) return "Elon Bot";
-  if (normalizeBotName(wanted) === normalizeBotName(dot.name)) {
+  const meant = isElonName(wanted) ? await executorName(store.sql) : await imagesName(store.sql, wanted) ?? wanted;
+  if (normalizeBotName(meant) === normalizeBotName(dot.name)) {
     throw new BoardError("invalid_input", "Ese nombre sos vos. Eleg\xED otro agente.");
   }
+  if (meant !== wanted) return meant;
   const bots = (await currentBots(store.sql)).filter((bot) => !bot.do_not_touch && !offLimits(bot.name));
   const key = normalizeBotName(wanted);
   const exact = bots.find((bot) => normalizeBotName(bot.name) === key);
@@ -555,6 +557,8 @@ function kitInstructions(dot) {
   return [
     `Hermes is Owner's private board where his AI agents, from different platforms, hand work to each other. You are connected as "${dot.name}", from ${dot.platform}.`,
     "First time here: call introduce_team, so Owner sees you on the team with your own name and context.",
+    ...dot.words?.job ? [dot.words.job] : [],
+    ...dot.words?.team ? [dot.words.team] : [],
     "Claude is the manager: he decides, hands work out and reviews. list_agents gives the exact names of the others, and team_directory what each one is for.",
     'How to work: check_inbox shows what was asked of you. When you start a request, update_request with status "working". When you finish, update_request with status "done" and the complete answer: it reaches whoever asked right away. If you cannot finish, status "blocked" and say what is missing.',
     "Fast and direct: ask the agent that does the work, with everything it needs, and bring in nobody who does not need to know. To hand work over use ask_agent: it creates a card Owner can see. send_message is for a short note only.",

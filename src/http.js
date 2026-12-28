@@ -48,6 +48,7 @@ import { addToGroup, approveInGroup, createGroup, declineInGroup, forgetGroup, g
 import { ACCEPT, DELIVERY, FILE_DELIVERY } from "./business-link.js";
 import { addLine, answerHead, askReview, editLine, isHead, ownerDocument, removeLine } from "./retrato.js";
 import { loadOwner, ownerName, ownerSet, perfil, personalize } from "./perfil.js";
+import { jobChat, teamWords } from "./puestos.js";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC_DIR = join(ROOT, "public");
 const AVATAR_DIR = join(ROOT, "src", "dashboard");
@@ -241,7 +242,7 @@ async function handleRequest(req, res, store, token, clients) {
       return;
     }
     if (req.method === "GET" && url.pathname === "/api/bots") {
-      sendJson(res, 200, { bots: withDot(await currentBots(storeSql(store))), owner: ownerSet(), chat: perfil().chat, waker: (await loadWaker(store.sql))?.name ?? null });
+      sendJson(res, 200, { bots: withDot(await currentBots(storeSql(store))), owner: ownerSet(), chat: await chatOrder(store.sql), waker: (await loadWaker(store.sql))?.name ?? null });
       return;
     }
     if (req.method === "POST" && url.pathname === "/api/bots/sync") {
@@ -616,6 +617,9 @@ async function serveSignInDoor(req, res, url, store, token) {
   const yes = form.get("si") === "1";
   page(backPage(await decide(store.sql, link.nonce, asked, yes), yes));
 }
+async function chatOrder(sql) {
+  return perfil().chat.length ? perfil().chat : jobChat(sql);
+}
 async function serveKitDoor(req, res, store, token, hit) {
   if (!await kitDoorOpens(store, token, hit.platform, hit.secret)) {
     sendJson(res, 404, { error: "not_found" });
@@ -638,8 +642,9 @@ async function serveKitDoor(req, res, store, token, hit) {
   const origin = publicOrigin(req);
   await serveSharedDoor(req, res, store, {
     platform: hit.platform,
-    server: (name, manager) => {
-      const mcp = manager ? createDuetServer(store, `${origin}/ia/${hit.platform}/${hit.secret}/files/`, CLAUDE_DOOR) : createDotServer(store, kitDoor(token, hit.platform, hit.secret, name), origin);
+    server: async (name, manager) => {
+      const words = await teamWords(store.sql, hit.platform, name);
+      const mcp = manager ? createDuetServer(store, `${origin}/ia/${hit.platform}/${hit.secret}/files/`, { ...CLAUDE_DOOR, words }) : createDotServer(store, { ...kitDoor(token, hit.platform, hit.secret, name), words }, origin);
       registerIntroduce(mcp, store, hit.platform);
       if (hit.platform === "grok") {
         registerWakeFailed(mcp, store);
@@ -664,7 +669,7 @@ async function serveSharedDoor(req, res, store, door) {
   if (call?.method === "tools/call" && req.headers["x-hermes-desde"] !== "mac") {
     await cameIn(store.sql, who.name, call.params?.name ?? "").catch((error) => console.error("[talk-ai] cameIn failed", error));
   }
-  await serveMcp(req, res, door.server(who.name, who.manager), {
+  await serveMcp(req, res, await door.server(who.name, who.manager), {
     body,
     whoAmI: `Only for an agent of ${platformLabel(door.platform)} other than "${who.name}": its own exact name, as it is on Hermes. Leave it out when you are "${who.name}".`
   });
@@ -896,7 +901,7 @@ async function serveDashboard(req, res, url, store, token) {
     sendFaceIdDoor(res, { cookies: [dropPass(faceIdSite(publicOrigin(req)))] });
     return;
   }
-  const whose = JSON.stringify({ owner: ownerSet(), chat: perfil().chat, waker: (await loadWaker(store.sql))?.name ?? null, faceid }).replace(/</gu, "\\u003c");
+  const whose = JSON.stringify({ owner: ownerSet(), chat: await chatOrder(store.sql), waker: (await loadWaker(store.sql))?.name ?? null, faceid }).replace(/</gu, "\\u003c");
   const page = readFileSync(join(PUBLIC_DIR, "dashboard.html"), "utf8").replace("</head>", () => `  <script>window.hermesDe = ${whose};${faceid ? OPENED_JUST_NOW : ""}<\/script>
   </head>`);
   res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" });

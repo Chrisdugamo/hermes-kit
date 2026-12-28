@@ -1541,7 +1541,7 @@ ${task.context}` : "";
     document.body.classList.add("hermes-card");
     ficha.setAttribute("aria-label", `Ficha de ${card.agent}`);
     const head = `<button type="button" class="round hf-close" aria-label="Cerrar la ficha">${ICON.close}</button>
-      <div class="hf-face">${figure(card.agent, 84)}</div><h2>${esc(label(card.agent))}</h2>`;
+      <div class="hf-face">${figure(card.agent, 84)}</div><h2>${esc(label(card.agent))}</h2>${card.job ? `<p class="hf-job">${esc(card.job)}</p>` : ""}`;
     if (card.loading || card.failure) {
       ficha.innerHTML = `${head}<p class="hf-note">${esc(card.failure || "Cargando la ficha\u2026")}</p>`;
       ficha.querySelector(".hf-close").addEventListener("click", closeCard);
@@ -1852,9 +1852,10 @@ ${task.context}` : "";
   const KIT_STATUS = { nueva: "", esperando: "Falta pegarla all\xE1", llego: "Conectada: falta el mensaje", lista: "Conectada", pegada: "Su equipo ya est\xE1" };
   function kitNames(row) {
     const names = row.agents.map((agent) => label(agent.name));
-    if (row.id === "claude" && names.length < 2) return names.length ? "Conectada: la cabeza del equipo" : "";
+    if (row.id === "claude" && names.length < 2) return names.length ? "Conectada" : "";
     return names.length > 3 ? `${names.slice(0, 2).join(", ")} y ${names.length - 2} m\xE1s` : names.join(", ").replace(/, ([^,]*)$/, " y $1");
   }
+  const normKit = (name) => String(name).trim().toLowerCase();
   function kitDone(row) {
     return row.status === "lista" || row.status === "pegada" || Boolean(row.already);
   }
@@ -1895,7 +1896,7 @@ ${task.context}` : "";
       bridge()?.reloadBots();
     }
     if (window.hermesDe) window.hermesDe.waker = view.waker?.name || null;
-    const key = JSON.stringify([view.owner, view.waker, view.lists, view.platforms.map((row) => [row.status, row.link, row.agents])]);
+    const key = JSON.stringify([view.owner, view.waker, view.lists, view.platforms.map((row) => [row.status, row.link, row.agents, row.job])]);
     if (key === kit.key || document.body.dataset.view !== "kit") return;
     kit.key = key;
     paintKit();
@@ -1963,10 +1964,10 @@ ${task.context}` : "";
         <button type="button" class="na-main" data-kit="owner"${kit.text.trim() && !kit.busy ? "" : " disabled"}>Empezar</button></div>`;
     } else if (!row) {
       const done = view.platforms.filter(kitDone).length;
-      body = `<p class="kit-count">${done === 0 ? `Hola, ${esc(view.owner)}. Con una ya pod\xE9s empezar: eleg\xED la que m\xE1s uses.` : done === 4 ? "Las cuatro est\xE1n conectadas." : `${done} de 4 conectadas`}</p>
+      body = `<p class="kit-count">${done === 0 ? `Hola, ${esc(view.owner)}. Con una ya pod\xE9s empezar: eleg\xED la que m\xE1s uses. Cada una entra ya con su puesto.` : done === 4 ? "Las cuatro est\xE1n conectadas." : `${done} de 4 conectadas`}</p>
         <div class="kit-list">${view.platforms.map((item) => `<button type="button" class="kit-row${kitDone(item) ? " done" : ""}" data-open="${item.id}">
             <span class="kit-fig">${KIT_FIGURE[item.id](44)}</span>
-            <span class="kit-words"><strong>${esc(item.label)}</strong><small>${esc(item.already || kitNames(item) || KIT_STATUS[item.status] || (item.id === "claude" ? "La cabeza del equipo" : "Sin conectar"))}</small></span>
+            <span class="kit-words"><strong>${esc(item.label)}</strong><small>${esc(item.already || kitNames(item) || KIT_STATUS[item.status] || "Sin conectar")}</small><small class="kit-job">${esc(item.job.label)}</small></span>
             ${item.agents.length > 1 ? `<span class="kit-faces">${item.agents.slice(0, 4).map((agent) => figure(agent.name, 22)).join("")}${item.agents.length > 4 ? `<b>+${item.agents.length - 4}</b>` : ""}</span>` : ""}
             <span class="kit-tick" aria-hidden="true">${kitDone(item) ? ICON.check : ICON.chevron}</span></button>`).join("")}</div>
         ${done > 0 ? wakerHTML(view.waker) : ""}
@@ -1997,7 +1998,9 @@ ${task.context}` : "";
           <button type="button" class="na-main" data-kit="paste"${kit.text.trim() && !kit.busy ? "" : " disabled"}>${kit.busy ? "Trayendo\u2026" : "Traer mi equipo"}</button>
           <p class="hm-muted">As\xED entran con su nombre y su contexto, pero no pueden trabajar solas hasta que tengan el conector.</p>
           ${introduced ? kitTeam(row) : ""}</div>`;
+      const holder = row.job.who && normKit(row.job.who) !== normKit(row.label) ? ` \xB7 ${label(row.job.who)}` : "";
       body = `<div class="kit-detail"><div class="kit-face">${KIT_FIGURE[row.id](64)}</div>
+        <p class="kit-role"><strong>${esc(row.job.label)}${esc(holder)}</strong>${esc(row.job.does)}</p>
         ${kit.note ? `<p class="hm-error kit-center" role="alert">${esc(kit.note)}</p>` : ""}
         ${kit.paste ? paste : steps}
         <button type="button" class="kit-swap" data-kit="swap">${kit.paste ? "Volver a los tres pasos" : "\xBFNo te aparece la opci\xF3n? Copiar y pegar"}</button>

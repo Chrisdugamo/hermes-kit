@@ -11,6 +11,7 @@ import { watching } from "./despertar.js";
 import { DUET_NAME, isDuetName, isManagerName, MANAGER_KEY, MANAGER_LABEL } from "./manager.js";
 import { MEMORY_INSTRUCTIONS } from "./memory.js";
 import { registerMemoryTools } from "./memory-tools.js";
+import { executorName, imagesName } from "./puestos.js";
 import { CONSULTA_INSTRUCTIONS, FILE_RULES, MEETING_MANAGER_INSTRUCTIONS, registerTeamTools } from "./team-tools.js";
 import { deliveriesToReview, registerReviewTool, reviewAfterDelivery } from "./review.js";
 import { agentKey, reviewOf, workedOnIt } from "./expediente.js";
@@ -76,7 +77,9 @@ async function resolveAgent(store, raw, who) {
   if (isManagerName(wanted)) return MANAGER_KEY;
   const dot = loadDot();
   if (dot && isDot(wanted)) return dot.name;
-  if (isElonName(wanted)) return "Elon Bot";
+  if (isElonName(wanted)) return executorName(store.sql);
+  const images = await imagesName(store.sql, wanted);
+  if (images) return images;
   const names = await reachable(store, who);
   const key = normalizeBotName(wanted);
   const exact = names.find((name) => normalizeBotName(name) === key);
@@ -163,7 +166,7 @@ function createDuetServer(store, door, who = DUET_DOOR) {
         notes: [
           ...who.manager ? [] : [`"${MANAGER_LABEL}" is the manager, the brain of the team.`],
           ...dot ? [`"${dot.name}" is the ChatGPT Dot: it makes images and photos, and it takes minutes to answer.`] : [],
-          '"Elon Bot" is the general executor on the Grok side (servers, code, research). "Marta - Ventas" in charge of sales.',
+          who.words ? who.words.team : '"Elon Bot" is the general executor on the Grok side (servers, code, research). "Marta - Ventas" in charge of sales.',
           ...untouchable().length ? [`${listOf(untouchable(), "and")} are not listed: ${ownerName()} handles those himself.`] : []
         ]
       };
@@ -467,7 +470,7 @@ function instructions(who) {
   const role = who.manager ? `Hermes (formerly called Talk AI) is Owner's private board where his AI agents hand work to each other. You are connected as "${MANAGER_LABEL}", the manager and the brain of the team: you do the thinking, split the work, hand each piece to the agent that fits, read what comes back and decide if it is done.` : `Hermes (formerly called Talk AI) is Owner's private board where his AI agents hand work to each other. You are connected as "${DUET_NAME}", Owner's Claude Duet: an assistant of your own, with your own requests and your own inbox. The manager of the team is "${MANAGER_LABEL}"; you can ask Claude for something with ask_agent, but Claude does not hand you work.`;
   return [
     role,
-    `The executors: the Grok Bot agents (for example "Elon Bot", the general executor for servers, code and research; "Marta - Ventas", in charge of sales; "Agenda", Google Calendar)${dot ? ` and "${dot.name}", Owner's ChatGPT Dot, which makes images and photos` : ""}. list_agents gives the exact names.`,
+    ...who.words ? [who.words.job, who.words.team || "Nobody else is connected yet: list_agents says when somebody is."] : [`The executors: the Grok Bot agents (for example "Elon Bot", the general executor for servers, code and research; "Marta - Ventas", in charge of sales; "Agenda", Google Calendar)${dot ? ` and "${dot.name}", Owner's ChatGPT Dot, which makes images and photos` : ""}. list_agents gives the exact names.`],
     "How to work: ask_agent creates a card and tells the agent. get_request with wait_seconds waits for the answer; check_inbox shows everything pending. When an answer arrives, review_answer accept closes the card, reject sends it back with what is missing. send_message is for a short follow-up only.",
     "Owner wants this fast and direct: ask the agent that does the work, not a chain of agents, and give it everything it needs in one request.",
     "Owner reads the board in Spanish, on his phone. Write every title, request, message and reason in plain Spanish.",
