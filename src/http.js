@@ -34,6 +34,7 @@ import {
 import { MANAGER_LABEL } from "./manager.js";
 import { notifyAll, rememberHome, vapidKeys } from "./push.js";
 import { createMcpServer } from "./server.js";
+import { cleanKey } from "./config.js";
 import { agentOptions, createAgent, removeAgent } from "./agents.js";
 import { askList, receiveList, registerFoundAgents } from "./team-sync.js";
 import { requestRoutineChange } from "./routines.js";
@@ -193,6 +194,11 @@ async function handleRequest(req, res, store, token, clients) {
   await loadOwner(store.sql);
   if (url.pathname.startsWith("/socio/")) {
     await servePartner(req, res, url, store);
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/") {
+    res.writeHead(302, { location: "/dashboard", "cache-control": "no-store" });
+    res.end();
     return;
   }
   if (req.method === "GET" && url.pathname === "/dashboard") {
@@ -868,7 +874,7 @@ function escapeHtmlText(value) {
 const OPENED_JUST_NOW = "try { if (sessionStorage.getItem('hermes-adentro') !== '1') location.replace('/dashboard?entrar=1'); } catch { /* Storage blocked. */ }";
 async function serveDashboard(req, res, url, store, token) {
   const queryToken = url.searchParams.get("token");
-  if (queryToken && safeEqual(queryToken, token)) {
+  if (queryToken && safeEqual(cleanKey(queryToken), token)) {
     res.writeHead(302, {
       location: "/dashboard",
       "set-cookie": `${TOKEN_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`,
@@ -1040,7 +1046,7 @@ function requestAuthorized(req, url, token) {
   return cookie !== null && safeEqual(cookie, token);
 }
 function sendLogin(res, wrong) {
-  const note = wrong ? '<p class="note">Ese token no es correcto. Prob\xE1 de nuevo.</p>' : "";
+  const note = wrong ? '<p class="note">Esa no es tu clave. Fijate en may\xFAsculas y min\xFAsculas, y prob\xE1 de nuevo.</p><p class="help">\xBFNo la record\xE1s? En Vercel, abr\xED tu proyecto y entr\xE1 a Settings \u2192 Environment Variables. Cambi\xE1 BRIDGE_HTTP_TOKEN por una nueva y despu\xE9s toc\xE1 Redeploy en Deployments. Con una clave nueva hay que volver a conectar tus IAs.</p>' : "";
   const body = `<!doctype html>
 <html lang="es">
   <head>
@@ -1063,6 +1069,7 @@ function sendLogin(res, wrong) {
       input { width: 100%; height: 36px; border: 0; outline: 0; background: transparent; color: #f5f5f5; font: inherit; font-size: 17px; }
       fieldset:focus-within { border-color: #f5f5f5; }
       .note { margin: 16px 0 0; padding: 14px 16px; border-radius: 16px; background: rgba(224, 168, 46, 0.14); font-size: 14px; line-height: 1.45; color: #f0cf8a; }
+      .help { margin: 12px 4px 0; font-size: 14px; line-height: 1.5; color: rgba(245, 245, 245, 0.74); }
       button { margin-top: 28px; height: 54px; border: 0; border-radius: 999px; background: #f5f5f5; color: #111; font: inherit; font-size: 16px; font-weight: 600; }
     </style>
   </head>
@@ -1070,10 +1077,10 @@ function sendLogin(res, wrong) {
     <main>
       <form method="get" action="/dashboard" autocomplete="off">
         <h1>Hermes</h1>
-        <p class="lead">Peg\xE1 el token de acceso para abrir el panel en este dispositivo. Solo se pide una vez.</p>
+        <p class="lead">Escrib\xED tu clave, la que inventaste al crear tu Hermes. En este dispositivo se pide una sola vez.</p>
         <fieldset>
-          <legend>Token de acceso</legend>
-          <input name="token" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" required aria-label="Token de acceso" />
+          <legend>Tu clave</legend>
+          <input name="token" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" required aria-label="Tu clave" />
         </fieldset>
         ${note}
         <button type="submit">Entrar</button>
@@ -1085,7 +1092,7 @@ function sendLogin(res, wrong) {
   res.end(body);
 }
 function unauthorized(res) {
-  sendText(res, 401, "Hace falta el token. Abra /dashboard?token= y el panel lo guarda en una cookie.");
+  sendText(res, 401, "Hace falta tu clave. Abr\xED /dashboard y escribila.");
 }
 function readCookie(header, name) {
   if (!header) return null;

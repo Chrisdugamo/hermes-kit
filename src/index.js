@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { databaseUrl as findDatabase } from "./arranque.js";
 import { writeFileSync } from "node:fs";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { loadConfig } from "./config.js";
@@ -29,7 +30,7 @@ async function main() {
     process.exit(command ? 0 : 1);
   }
   const config = loadConfig();
-  const databaseUrl = process.env.DATABASE_URL?.trim();
+  const databaseUrl = findDatabase();
   const sql = databaseUrl ? await openPostgres(databaseUrl) : sqliteSql(openDatabase(config.dbPath));
   const store = new TaskStore(sql, {
     staleMinutes: config.staleMinutes,

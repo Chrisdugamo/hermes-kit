@@ -47,11 +47,14 @@ function parsePort(raw) {
   if (port > 65535) throw new Error("BRIDGE_HTTP_PORT must be between 1 and 65535");
   return port;
 }
+const KEY_MIN = 16;
+function cleanKey(raw) {
+  return raw.trim().replace(/\s+/gu, "-");
+}
 function parseToken(raw) {
   if (raw === void 0 || raw.trim() === "") return null;
-  const token = raw.trim();
-  if (/\s/.test(token)) throw new Error("BRIDGE_HTTP_TOKEN must not contain whitespace");
-  if (token.length < 16) throw new Error("BRIDGE_HTTP_TOKEN must be at least 16 characters");
+  const token = cleanKey(raw);
+  if (token.length < KEY_MIN) throw new Error(`BRIDGE_HTTP_TOKEN must be at least ${KEY_MIN} characters`);
   return token;
 }
 function parseWebhook(env) {
@@ -74,6 +77,8 @@ function parseWebhook(env) {
   return { url, secret };
 }
 export {
+  KEY_MIN,
+  cleanKey,
   loadConfig,
   parseList,
   resolveDbPath

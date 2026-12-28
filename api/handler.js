@@ -1,3 +1,4 @@
+import { answerNotReady, databaseUrl, missing } from "../src/arranque.js";
 import { createWebhookDeliver } from "../src/webhook.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase, openPostgres } from "../src/db.js";
@@ -10,8 +11,8 @@ function boot() {
     globalStore.talkAi = (async () => {
       const config = loadConfig();
       if (!config.httpToken) throw new Error("BRIDGE_HTTP_TOKEN is required");
-      const databaseUrl = process.env.DATABASE_URL?.trim();
-      const sql = databaseUrl ? await openPostgres(databaseUrl) : sqliteSql(openDatabase(config.dbPath));
+      const url = databaseUrl();
+      const sql = url ? await openPostgres(url) : sqliteSql(openDatabase(config.dbPath));
       const store = new TaskStore(sql, {
         staleMinutes: config.staleMinutes,
         sleepMinutes: config.sleepMinutes,
@@ -33,7 +34,19 @@ function originalUrl(req) {
   return req.url ?? "/";
 }
 async function handler(req, res) {
-  const ready = await boot();
+  const lacks = missing();
+  if (lacks.length > 0) {
+    answerNotReady(req, res, lacks);
+    return;
+  }
+  let ready;
+  try {
+    ready = await boot();
+  } catch (error) {
+    console.error("[talk-ai] could not start", error);
+    answerNotReady(req, res, []);
+    return;
+  }
   req.url = originalUrl(req);
   await handleRequest(req, res, ready.store, ready.token, clients);
 }

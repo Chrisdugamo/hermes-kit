@@ -4,15 +4,16 @@ Todas tus IAs (Claude, ChatGPT, Grok y Gemini) trabajando juntas en un solo luga
 
 ## Ponelo a andar (una sola vez, unos 5 minutos)
 
-1. Tocá este botón. Te va a pedir entrar con GitHub y con Vercel; las dos cuentas son gratis.
+1. **Tocá este botón** y entrá con GitHub y con Vercel. Las dos cuentas son gratis.
 
-   [![Crear mi Hermes](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FChrisdugamo%2Fhermes-kit&project-name=hermes&repository-name=hermes&env=BRIDGE_HTTP_TOKEN&envDescription=Tu+clave%3A+invent%C3%A1+una+larga%2C+de+20+letras+o+m%C3%A1s.+Es+la+llave+de+tu+Hermes.&products=%5B%7B%22type%22%3A%22integration%22%2C%22protocol%22%3A%22storage%22%2C%22productSlug%22%3A%22neon%22%2C%22integrationSlug%22%3A%22neon%22%7D%5D&skippable-integrations=1)
+   [![Crear mi Hermes](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FChrisdugamo%2Fhermes-kit&project-name=hermes&repository-name=hermes&env=BRIDGE_HTTP_TOKEN&envDescription=Tu+clave+para+entrar%3A+invent%C3%A1+una+frase+de+16+letras+o+m%C3%A1s+y+guardala.&products=%5B%7B%22type%22%3A%22integration%22%2C%22protocol%22%3A%22storage%22%2C%22productSlug%22%3A%22neon%22%2C%22integrationSlug%22%3A%22neon%22%7D%5D)
 
-2. Vercel crea tu base de datos (Neon) y te pide una sola cosa: **tu clave**. Inventá una larga, de 20 letras o más, y
-   guardala: es la llave de tu Hermes.
-3. Cuando termine, abrí la dirección que te da Vercel y escribí tu clave.
-4. Hermes te pregunta cómo te llamás y te lleva paso a paso con cada IA: copiás un enlace, lo pegás allá, le mandás un
-   mensaje, y ella misma se presenta con su equipo.
+2. **Seguí las pantallas de Vercel.** Te crea la base de datos (Neon, plan gratis) y te pide una sola cosa: tu clave. Donde
+   dice `BRIDGE_HTTP_TOKEN`, inventá una frase de 16 letras o más, y guardala.
+3. **Abrí la dirección que te da Vercel** y escribí tu clave.
+4. **Conectá tu primera IA.** Hermes te lleva de la mano, y con una sola ya podés empezar.
+
+¿Algo quedó a medias? Abrí tu Hermes igual: te dice qué falta y dónde tocar.
 
 En el iPhone: Compartir → «Agregar a inicio», y lo tenés como una app más.
 

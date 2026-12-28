@@ -1960,7 +1960,7 @@ ${task.context}` : "";
         <button type="button" class="na-main" data-kit="owner"${kit.text.trim() && !kit.busy ? "" : " disabled"}>Empezar</button></div>`;
     } else if (!row) {
       const done = view.platforms.filter(kitDone).length;
-      body = `<p class="kit-count">${done === 0 ? `Hola, ${esc(view.owner)}. Empez\xE1 por la que m\xE1s uses.` : done === 4 ? "Las cuatro est\xE1n conectadas." : `${done} de 4 conectadas`}</p>
+      body = `<p class="kit-count">${done === 0 ? `Hola, ${esc(view.owner)}. Con una ya pod\xE9s empezar: eleg\xED la que m\xE1s uses.` : done === 4 ? "Las cuatro est\xE1n conectadas." : `${done} de 4 conectadas`}</p>
         <div class="kit-list">${view.platforms.map((item) => `<button type="button" class="kit-row${kitDone(item) ? " done" : ""}" data-open="${item.id}">
             <span class="kit-fig">${KIT_FIGURE[item.id](44)}</span>
             <span class="kit-words"><strong>${esc(item.label)}</strong><small>${esc(item.already || kitNames(item) || KIT_STATUS[item.status] || (item.id === "claude" ? "La cabeza del equipo" : "Sin conectar"))}</small></span>
@@ -1982,7 +1982,7 @@ ${task.context}` : "";
         ${step(1, !arrived, arrived, "Copi\xE1 este enlace y pegalo en " + esc(row.label), `
           <div class="kit-link"><code>${esc(shownLink(row))}</code><button type="button" data-kit="link">${kit.copied === "link" ? `${ICON.check}<span>Copiado</span>` : `${ICON.copy}<span>Copiar</span>`}</button></div>
           <p class="kit-hint">${row.keyed ? "Es la llave de tu Hermes: no se la pases a nadie." : "No lleva ninguna clave: solo abre cuando vos toc\xE1s \xABPermitir\xBB."}</p>
-          <button type="button" class="kit-copy" data-kit="visit">${ICON.link}<span>${esc(row.open)}</span></button>
+          <button type="button" class="kit-copy" data-kit="visit">${ICON.link}<span>${kit.copied === "link" ? "Copiado. Pegalo all\xE1" : `Copiar y ${esc(row.open.charAt(0).toLowerCase() + row.open.slice(1))}`}</span></button>
           <ol>${row.clicks.map((line) => `<li>${esc(line)}</li>`).join("")}</ol>`)}
         ${step(2, arrived || kit.copied, introduced, "Mandale este mensaje", `
           <p>En un chat nuevo, para que se presente con su equipo.</p>
@@ -2071,7 +2071,8 @@ ${task.context}` : "";
         }
       }),
       link: () => copyAnd(row.link, null, "link"),
-      visit: () => window.open(row.url, "_blank", "noopener"),
+      // If this browser does not let him copy, the page still opens.
+      visit: () => kit.bare ? window.open(row.url, "_blank", "noopener") : copyAnd(row.link, row.url, "link"),
       message: () => copyAnd(row.sync ? `${row.message}
 
 ${row.sync}` : row.message, row.chat, "message"),

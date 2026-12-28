@@ -1,7 +1,9 @@
 {
-  "version": "1.15.0",
+  "version": "1.16.0",
   "date": "2026-12-27",
   "changes": [
+    "Instalar Hermes es más fácil: tu clave puede ser una frase, y si algo queda a medias te dice qué falta y dónde tocar.",
+    "Al conectar una IA, un solo toque copia el enlace y te lleva a la página donde se pega.",
     "Todos tus agentes, de todas tus IAs: los que creás en Grok, Claude, ChatGPT o Gemini aparecen en Hermes, y los que creás en Hermes se crean también allá. Está en «Conectar tus IAs». Necesita tu Grok Bot conectado.",
     "En Chat Business tus agentes siguen siendo privados. Si querés, a un socio le podés compartir también los nuevos.",
     "Hermes ya no falla en los primeros segundos después de una actualización que agrega cosas nuevas.",
