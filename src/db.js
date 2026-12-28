@@ -341,6 +341,7 @@ CREATE TABLE IF NOT EXISTS biz_partners (
   mine TEXT NOT NULL,
   theirs TEXT NOT NULL,
   looks TEXT,
+  known TEXT,
   paused INTEGER NOT NULL,
   state TEXT NOT NULL,
   created_at TEXT NOT NULL,
@@ -499,6 +500,10 @@ function ensureSqliteV4(db) {
   }
   if (!taskCols.some((col) => col.name === "consulta_id")) {
     db.exec("ALTER TABLE tasks ADD COLUMN consulta_id TEXT");
+  }
+  const bizCols = db.prepare("PRAGMA table_info(biz_partners)").all();
+  if (bizCols.length > 0 && !bizCols.some((col) => col.name === "known")) {
+    db.exec("ALTER TABLE biz_partners ADD COLUMN known TEXT");
   }
   const wakeCols = db.prepare("PRAGMA table_info(wakes)").all();
   if (!wakeCols.some((col) => col.name === "place")) {
@@ -796,6 +801,7 @@ CREATE TABLE IF NOT EXISTS biz_partners (
   mine text not null,
   theirs text not null,
   looks text,
+  known text,
   paused integer not null,
   state text not null,
   created_at text not null,
@@ -945,6 +951,7 @@ async function createTables(sql) {
   await sql.run("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS rounds text not null default '[]'");
   await sql.run("ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS meeting_id text");
   await sql.run("ALTER TABLE wakes ADD COLUMN IF NOT EXISTS place text");
+  await sql.run("ALTER TABLE biz_partners ADD COLUMN IF NOT EXISTS known text");
   await sql.run("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS plans text not null default '[]'");
   await sql.run("ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS choices text");
 }

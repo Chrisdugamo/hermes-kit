@@ -2642,6 +2642,9 @@ body[data-view=business] .business-screen {
 .bz-share .kit-words small {
   -webkit-line-clamp: 1;
 }
+.bz-share [data-biz=alsonew] small {
+  -webkit-line-clamp: 3;
+}
 .business-screen .kit-fig svg {
   max-width: 40px;
   max-height: 40px;
@@ -3315,6 +3318,9 @@ label.kit-agent {
 .kit-extra .kit-copy {
   background: #201f1d;
   color: var(--warm-text);
+}
+.kit-extra .kit-copy + .kit-copy {
+  margin-top: 8px;
 }
 .kit-bell {
   max-width: 520px;

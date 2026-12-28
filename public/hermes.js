@@ -1660,7 +1660,7 @@ ${task.context}` : "";
   const na = { options: null, program: "chatgpt", name: "", about: "", arquetipo: "", model: "sonnet", workdir: "", busy: false, note: "", done: null, timer: 0, looking: false };
   const NA_FIGURE = {
     chatgpt: () => bridge()?.codex(52) || "",
-    grok: () => figure("Elon Bot", 48),
+    grok: () => figure(window.hermesDe?.waker || "Elon Bot", 48),
     claude: () => figure("Claude", 54),
     gemini: () => bridge()?.gemini(52) || ""
   };
@@ -1729,11 +1729,11 @@ ${task.context}` : "";
             <p class="kit-wait na-wait"><i></i>Esperando a \xAB${esc(done.name)}\xBB\u2026</p>
             <div class="na-actions"><button type="button" class="na-ghost" data-na="again">Crear otro</button></div></div>`;
       else body = done.via === "elon" ? `<div class="na-done"><div class="na-done-fig">${NA_FIGURE.grok()}</div>
-            <h2>Se lo ped\xED a Elon Bot</h2>
-            <p>Va a crear a \xAB${esc(done.name)}\xBB en Grok Bot. Aparece aqu\xED, con la figura que le d\xE9 Grok, cuando Elon Bot mande la lista de agentes.</p>
+            <h2>Se lo ped\xED a ${esc(label(done.who))}</h2>
+            <p>Va a crear a \xAB${esc(done.name)}\xBB en ${done.program === "grok" ? "Grok Bot" : `tu ${esc(where)}`}. As\xED lo ves en los dos lados: aparece aqu\xED, cuando est\xE9 listo.</p>
             <div class="na-actions"><button type="button" class="na-ghost" data-na="again">Crear otro</button><button type="button" class="na-main" data-na="task">Ver la tarjeta</button></div></div>` : `<div class="na-done"><div class="na-done-fig">${figure(done.name, 72)}</div>
             <h2>\xAB${esc(done.name)}\xBB ya est\xE1 en el equipo</h2>
-            <p>Lo despierta tu Mac ${NA_WITH[done.program]} y contesta al momento, mientras la Mac est\xE1 despierta. Escribile en el chat o elegilo en una sesi\xF3n nueva.</p>${nowWhat}</div>`;
+            <p>Lo despierta tu Mac ${NA_WITH[done.program]} y contesta al momento, mientras la Mac est\xE1 despierta. Escribile en el chat o elegilo en una sesi\xF3n nueva.${done.there ? ` Adem\xE1s le ped\xED a ${esc(label(done.there.who))} que lo cree en tu ${esc(where)}, para que lo veas tambi\xE9n ah\xED.` : ""}</p>${nowWhat}</div>`;
     } else if (options && !programs.length) {
       body = `<div class="na-done">
           <h2>Primero conect\xE1 una IA</h2>
@@ -1741,7 +1741,7 @@ ${task.context}` : "";
           <div class="na-actions"><button type="button" class="na-main" data-na="kit">Conectar tus IAs</button></div></div>`;
     } else {
       const program = (row) => `<button type="button" class="ns-agent na-program${row.id === na.program ? " on" : ""}" data-program="${row.id}" aria-pressed="${row.id === na.program}">
-          <span class="ns-fig">${row.via === "chat" ? KIT_FIGURE[row.id](48) : NA_FIGURE[row.id]()}${row.id === na.program ? `<span class="ns-check" aria-hidden="true">${ICON.check}</span>` : ""}</span>
+          <span class="ns-fig">${row.via === "chat" || row.via === "elon" && row.id !== "grok" ? KIT_FIGURE[row.id](48) : NA_FIGURE[row.id]()}${row.id === na.program ? `<span class="ns-check" aria-hidden="true">${ICON.check}</span>` : ""}</span>
           <span class="ns-name">${esc(row.label)}</span></button>`;
       const models = (options?.models || []).map((row) => `<button type="button" class="hm-chip${row.id === na.model ? " on" : ""}" data-model="${row.id}" aria-pressed="${row.id === na.model}"><span>${esc(row.label)}</span></button>`).join("");
       const example = { chatgpt: "Ej.: Pixel", grok: "Ej.: Mareas", claude: "Ej.: Redactor", gemini: "Ej.: Explorador" }[na.program];
@@ -1756,7 +1756,7 @@ ${task.context}` : "";
           ${current?.via === "mac" ? `<div class="na-field"><span>Carpeta de trabajo <small>(opcional)</small></span><div><button type="button" class="ns-chip" data-chip="workdir" aria-haspopup="menu">${ICON.dir}<span>${esc(na.workdir || "Ninguna")}</span>${ICON.chevron}</button></div></div>` : ""}
         </div>
         ${na.note && programs.length ? `<p class="hm-error na-error" role="alert">${esc(na.note)}</p>` : ""}
-        <div class="na-actions"><button type="button" class="na-main" data-na="create"${naReady() ? "" : " disabled"}>${na.busy ? "Creando\u2026" : { elon: "Ped\xEDrselo a Elon Bot", chat: "Preparar el mensaje" }[current?.via] || "Crear agente"}</button></div>`;
+        <div class="na-actions"><button type="button" class="na-main" data-na="create"${naReady() ? "" : " disabled"}>${na.busy ? "Creando\u2026" : { elon: `Ped\xEDrselo a ${esc(label(window.hermesDe?.waker || "Elon Bot"))}`, chat: "Preparar el mensaje" }[current?.via] || "Crear agente"}</button></div>`;
     }
     naScreen.innerHTML = `<div class="hv">
       <header class="hv-head"><button type="button" class="round hv-back" aria-label="Volver">${ICON.close}</button>
@@ -1826,7 +1826,7 @@ ${task.context}` : "";
         method: "POST",
         body: { program: na.program, name: na.name.trim(), about: na.about.trim(), arquetipo: na.arquetipo.trim(), model: na.model, workdir: na.workdir || null }
       });
-      na.done = { via: made.via, program: made.program, name: made.agent?.name || na.name.trim(), task: made.task?.id, message: made.message, chat: made.chat };
+      na.done = { via: made.via, program: made.program, name: made.agent?.name || na.name.trim(), task: made.task?.id, who: made.task?.assignee, there: made.there, message: made.message, chat: made.chat };
       if (made.via === "chat") waitAgent();
       na.name = "";
       na.about = "";
@@ -1892,7 +1892,7 @@ ${task.context}` : "";
       bridge()?.reloadBots();
     }
     if (window.hermesDe) window.hermesDe.waker = view.waker?.name || null;
-    const key = JSON.stringify([view.owner, view.waker, view.platforms.map((row) => [row.status, row.link, row.agents])]);
+    const key = JSON.stringify([view.owner, view.waker, view.grok, view.platforms.map((row) => [row.status, row.link, row.agents])]);
     if (key === kit.key || document.body.dataset.view !== "kit") return;
     kit.key = key;
     paintKit();
@@ -1967,6 +1967,7 @@ ${task.context}` : "";
             ${item.agents.length > 1 ? `<span class="kit-faces">${item.agents.slice(0, 4).map((agent) => figure(agent.name, 22)).join("")}${item.agents.length > 4 ? `<b>+${item.agents.length - 4}</b>` : ""}</span>` : ""}
             <span class="kit-tick" aria-hidden="true">${kitDone(item) ? ICON.check : ICON.chevron}</span></button>`).join("")}</div>
         ${done > 0 ? wakerHTML(view.waker) : ""}
+        ${agentsHTML(view, done)}
         ${done > 0 ? kitNotices() : ""}
         ${done > 0 ? '<div class="na-actions"><button type="button" class="na-main" data-kit="go">Ir a mi equipo</button></div>' : ""}`;
     } else {
@@ -2032,6 +2033,19 @@ ${task.context}` : "";
     return `<section class="kit-extra kit-wakes"><h3>${esc(label(waker.name))} las despierta</h3><p>Cuando ped\xEDs algo, abre a esa IA en su computadora y le manda el mensaje. Nadie revisa Hermes por horario.</p>${note}
       <ul>${rows}</ul>${waker.pasted ? `<button type="button" class="kit-swap small" data-kit="wakerOff">Desconectar a ${esc(label(waker.name))}</button>` : ""}</section>`;
   }
+  function agentsHTML(view, done) {
+    const row = view.platforms.find((item) => item.id === "grok");
+    const { at, looked, asked, can } = view.grok;
+    if (!done && !at) return "";
+    const late = !at || Date.now() - Date.parse(at) > 36e5;
+    const last = [at, looked].filter(Boolean).sort().at(-1);
+    const waiting = asked && (!last || asked > last) && Date.now() - Date.parse(asked) < 9e5;
+    const said = [at && `Grok Bot: lista completa ${ago(at)}.`, looked && `Claude, ChatGPT y Gemini: revisadas ${ago(looked)}.`].filter(Boolean).join(" ");
+    return `<section class="kit-extra"><h3>Todos tus agentes</h3><p>Los que cre\xE1s en tus IAs aparecen ac\xE1, y los que cre\xE1s ac\xE1 se crean all\xE1. Solo vos los ves.</p>
+      ${said || waiting ? `<p>${waiting ? "Buscando\u2026 Los nuevos aparecen ac\xE1 solos." : esc(said)}</p>` : ""}
+      ${can ? `<button type="button" class="kit-copy" data-kit="agents"${kit.busy || waiting ? " disabled" : ""}>${waiting ? "Buscando\u2026" : "Buscar agentes nuevos"}</button>` : "<p>Para que se busquen solos en todas, conect\xE1 tu Grok Bot en \xABQue trabajen solas\xBB.</p>"}
+      ${late && row.sync && row.agents.length ? `<button type="button" class="kit-copy" data-kit="sync">${ICON.copy}<span>${kit.copied === "sync" ? "Copiado. Pegalo en el chat" : "Copiar mensaje para que los de Grok lleguen solos"}</span></button>` : ""}</section>`;
+  }
   function shownLink(row) {
     return row.keyed && !kit.bare ? String(row.link || "").replace(/\/[^/]{20,}\/mcp$/, "/\u2022\u2022\u2022\u2022\u2022\u2022/mcp") : String(row.link || "");
   }
@@ -2058,7 +2072,11 @@ ${task.context}` : "";
       }),
       link: () => copyAnd(row.link, null, "link"),
       visit: () => window.open(row.url, "_blank", "noopener"),
-      message: () => copyAnd(row.message, row.chat, "message"),
+      message: () => copyAnd(row.sync ? `${row.message}
+
+${row.sync}` : row.message, row.chat, "message"),
+      agents: () => kitSend("/api/kit/agentes", {}),
+      sync: () => copyAnd(kit.view.platforms.find((item) => item.id === "grok").sync, "https://grok.com", "sync"),
       waker: () => {
         kit.waker = !kit.waker;
         kit.note = "";
@@ -2418,7 +2436,7 @@ ${task.context}` : "";
     const of = (kind) => partner.chats.filter((row) => row.chat === kind || row.chat.startsWith(`${kind}:`)).filter((row) => kind !== "mio" || row.last).map((row) => bizRow(partner, row)).join("");
     const gone = partner.state === "gone";
     const share = gone ? "" : `<section class="bz-part"><h2>Lo que vos compart\xEDs</h2><p class="hm-muted">Mientras est\xE9 apagado, ${esc(partner.name)} no sabe que existe. Solo se comparten agentes de Grok.</p>
-      ${view.shareable.length ? `<div class="bz-share">${view.shareable.map((row) => {
+      ${view.shareable.length ? `<div class="bz-share"><button type="button" role="switch" aria-checked="${partner.also_new}" data-biz="alsonew"${biz.busy ? " disabled" : ""}><span class="kit-words"><strong>Compartir tambi\xE9n los nuevos</strong><small>El agente que agregues despu\xE9s le aparece solo a ${esc(partner.name)}.</small></span><i class="hf-switch${partner.also_new ? " on" : ""}" aria-hidden="true"></i></button>${view.shareable.map((row) => {
       const on = partner.mine.includes(row.agent);
       return `<button type="button" role="switch" aria-checked="${on}" data-share="${esc(row.agent)}"${biz.busy ? " disabled" : ""}><span class="kit-fig">${figure(row.agent, 34)}</span><span class="kit-words"><strong>${esc(bizShort(row.agent))}</strong><small>${esc(row.does)}</small></span><i class="hf-switch${on ? " on" : ""}" aria-hidden="true"></i></button>`;
     }).join("")}</div>` : '<p class="hm-muted">Todav\xEDa no ten\xE9s agentes de Grok en tu equipo. Agregalos en \xABConectar tus IAs\xBB.</p>'}</section>`;
@@ -2886,6 +2904,7 @@ ${task.context}` : "";
           bizGo(done.partner, null);
         }
       },
+      alsonew: () => bizDo("/share/new", { partner: partner.id, on: !partner.also_new }),
       resume: () => bizDo("/pause", { partner: partner.id, paused: false }),
       send: () => bizSend(place2),
       clip: () => {
@@ -2987,6 +3006,8 @@ ${task.context}` : "";
   }
   lookForNews();
   if (window.hermesDe && !window.hermesDe.owner) setTimeout(openKit, 0);
+  else setTimeout(() => api("/api/kit/agentes", { method: "POST", body: { quiet: true } }).catch(() => {
+  }), 8e3);
   function choicesHTML(ref, choices, picked) {
     if (!choices?.length) return "";
     const done = picked != null;

@@ -22,9 +22,15 @@ async function noteMac(store, now = /* @__PURE__ */ new Date()) {
   if (last && now.getTime() - Date.parse(last.value) < MAC_NOTE_EVERY_MS) return;
   await saveSetting(store.sql, MAC_SETTING, now.toISOString(), now);
 }
+async function grokMaker(store, env = process.env) {
+  if (loadChatWebhook(env)) return { name: ELON, own: true };
+  const waker = await loadWaker(store.sql, env);
+  const grok = waker ? await findKitAgent(store.sql, waker.name) : null;
+  return grok?.platform === "grok" ? { name: grok.name, own: false } : null;
+}
 async function waysIn(store, env = process.env) {
   const mac = Boolean(await store.sql.one("SELECT value FROM kit_settings WHERE name = ?", [MAC_SETTING]));
-  const elon = loadChatWebhook(env) !== null;
+  const elon = await grokMaker(store, env) !== null;
   const connected = await connectedPlatforms(store);
   const ways = /* @__PURE__ */ new Map();
   for (const id of PROGRAMS) {
@@ -36,10 +42,11 @@ async function waysIn(store, env = process.env) {
 async function agentOptions(store, env = process.env) {
   const ways = await waysIn(store, env);
   const waker = await loadWaker(store.sql, env);
+  const maker = await grokMaker(store, env);
   const who = (label, engine) => (waker ? `Lo abre ${waker.name} en su computadora y, de respaldo, tu Mac con ${engine}` : `Lo despierta tu Mac con ${engine}`) + `, con tu plan de ${label}.`;
   const all = [
     { id: "chatgpt", label: "ChatGPT", note: `${who("ChatGPT", "Codex")} Contesta al momento y hace im\xE1genes.` },
-    { id: "grok", label: "Grok", note: "Se lo pido a Elon Bot: lo crea en Grok Bot y aparece aqu\xED cuando mande la lista de agentes." },
+    { id: "grok", label: "Grok", note: `Se lo pido a ${shortName(maker?.name ?? ELON)}: lo crea en Grok Bot, y as\xED lo ves en los dos lados.` },
     { id: "claude", label: "Claude", note: `${who("Claude", "Claude Code")} Contesta al momento.` },
     { id: "gemini", label: "Gemini", note: `${who("Google", "la app de Gemini")} Contesta al momento y busca en internet; no hace im\xE1genes.` }
   ];
@@ -47,7 +54,7 @@ async function agentOptions(store, env = process.env) {
     programs: all.flatMap((row) => {
       const via = ways.get(row.id);
       if (!via) return [];
-      return [{ ...row, via, note: via === "chat" ? `Trabaja dentro de tu ${row.label}. Hermes te da el mensaje para sumarlo: lo peg\xE1s all\xE1 y aparece ac\xE1.` : row.note }];
+      return [{ ...row, via: via === "chat" && maker ? "elon" : via, note: via === "chat" && maker ? `Se lo pido a ${shortName(maker.name)}: lo crea en tu ${row.label}, y as\xED lo ves en los dos lados.` : via === "chat" ? `Trabaja dentro de tu ${row.label}. Hermes te da el mensaje para sumarlo: lo peg\xE1s all\xE1 y aparece ac\xE1.` : row.note }];
     }),
     models: MODELS.map((row) => ({ id: row.id, label: row.label })),
     workdirs: await allWorkdirs(store.sql, env),
@@ -83,6 +90,31 @@ async function saveArquetipo(store, name, text, at) {
   await store.sql.run("DELETE FROM agent_archetypes WHERE agent_key = ?", [normalizeBotName(name)]);
   await store.sql.run("INSERT INTO agent_archetypes (agent_key, agent, body, updated_at) VALUES (?, ?, ?, ?)", [normalizeBotName(name), name, text, at]);
 }
+const PLACE = {
+  claude: { what: "un Proyecto", where: "claude.ai/projects" },
+  chatgpt: { what: "un Proyecto", where: "chatgpt.com" },
+  gemini: { what: "un Gem", where: "gemini.google.com/gems/create" }
+};
+async function makeThere(store, maker, program, agent, here) {
+  const label = platformLabel(program);
+  const { what, where } = PLACE[program];
+  const { task } = await store.createTask({
+    title: `Crear el agente \xAB${agent.name}\xBB en ${label}`,
+    objective: [
+      `${ownerName()} cre\xF3 un agente en Hermes y lo quiere ver tambi\xE9n en ${label}. En el navegador de tu computadora, entr\xE1 a ${where} y cre\xE1 ${what} con este nombre exacto: ${agent.name}.`,
+      `Qu\xE9 hace: ${agent.about}`,
+      agent.arquetipo ? `Instrucciones, tal cual: ${agent.arquetipo}` : "",
+      "Si ya hay uno con ese nombre, no lo cambies ni crees otro. No toques nada m\xE1s de la cuenta, no lo compartas con nadie y no pagues ni aceptes ning\xFAn plan.",
+      here ? "En Hermes ya est\xE1: no hace falta que lo sumes." : `Cuando exista, sumalo a Hermes con found_agents (platform ${program}).`,
+      "Si no se puede, dec\xED en la tarjeta qu\xE9 viste."
+    ].filter(Boolean).join("\n"),
+    done_criteria: `\xAB${agent.name}\xBB existe en ${label}.`,
+    assignee: maker.name,
+    requested_by: "owner"
+  });
+  const sent = await notifyAgent(store, { type: "task", from: "owner", to: maker.name, id: task.id, title: task.title, text: task.objective, parent: null, task_id: task.id, created_at: task.created_at });
+  return { task, notified: sent ? sent.ok : false };
+}
 async function createAgent(store, input, now = /* @__PURE__ */ new Date()) {
   const program = PROGRAMS.find((id) => id === input.program);
   if (!program) throw new BoardError("invalid_input", "Eleg\xED de qu\xE9 programa es el agente: ChatGPT, Grok, Claude o Gemini.");
@@ -94,28 +126,35 @@ async function createAgent(store, input, now = /* @__PURE__ */ new Date()) {
   const at = now.toISOString();
   const via = (await waysIn(store)).get(program);
   if (!via) throw new BoardError("invalid_input", `Todav\xEDa no hay qui\xE9n despierte a un agente de ${platformLabel(program)} en este Hermes. Primero conect\xE1 ${platformLabel(program)} en \xABConectar tus IAs\xBB.`);
+  const way = await grokMaker(store);
+  if (via === "chat" && program !== "grok" && way) {
+    await saveArquetipo(store, name, arquetipo, at);
+    const made = await makeThere(store, way, program, { name, about, arquetipo }, false);
+    return { via: "elon", program, ...made };
+  }
   if (via === "chat") {
     await saveArquetipo(store, name, arquetipo, at);
     return { via, program, name, ...newAgentMessage(program, { name, about, arquetipo }) };
   }
   if (program === "grok") {
+    const maker = way ?? { name: ELON, own: true };
     const { task } = await store.createTask({
       title: `Crear el agente \xAB${name}\xBB en Grok Bot`,
       objective: [
         `${ownerName()} quiere un agente nuevo en Grok Bot. Nombre: ${name}.`,
         `Qu\xE9 hace: ${about}`,
         arquetipo ? `Instrucciones de ${ownerName()} para el agente (su arquetipo): ${arquetipo}` : "",
-        "Crealo en Grok Bot con su figura y su color, y despu\xE9s mand\xE1 la lista completa de agentes a Hermes con POST /api/bots/sync (con about y routines), para que aparezca en el panel."
+        `Crealo en Grok Bot con su figura y su color, para que ${ownerName()} lo vea tambi\xE9n ah\xED, y despu\xE9s ${maker.own ? "mand\xE1 la lista completa de agentes a Hermes con POST /api/bots/sync (con about y routines)" : "mand\xE1 la lista completa de tus agentes a Hermes con introduce_team, cada uno con su figura (shape) y su color"}, para que aparezca en el panel. Si no lo pod\xE9s crear vos, decilo en la tarjeta y explic\xE1 en qu\xE9 parte de Grok Bot se crea.`
       ].filter(Boolean).join("\n"),
       done_criteria: `\xAB${name}\xBB existe en Grok Bot y aparece en la lista de agentes de Hermes.`,
-      assignee: ELON,
+      assignee: maker.name,
       requested_by: "owner"
     });
     await saveArquetipo(store, name, arquetipo, at);
     const sent = await notifyAgent(store, {
       type: "task",
       from: "owner",
-      to: ELON,
+      to: maker.name,
       id: task.id,
       title: task.title,
       text: task.objective,
@@ -137,7 +176,8 @@ async function createAgent(store, input, now = /* @__PURE__ */ new Date()) {
   await saveArquetipo(store, name, arquetipo, at);
   const agent = await findHermesAgent(store.sql, name);
   if (!agent) throw new BoardError("invalid_input", "El agente no qued\xF3 guardado.");
-  return { via: "mac", program, agent };
+  const there = way ? await makeThere(store, way, program, { name, about, arquetipo }, true) : null;
+  return { via: "mac", program, agent, there: there ? { task: there.task.id, who: way?.name ?? ELON } : null };
 }
 async function removeAgent(store, rawName) {
   const agent = await findHermesAgent(store.sql, String(rawName ?? ""));

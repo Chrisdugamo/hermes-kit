@@ -106,7 +106,7 @@ async function setTheirs(sql, partner, theirs, said, now) {
   if (next !== partner.theirs || looks !== (partner.looks ?? "{}")) await sql.run("UPDATE biz_partners SET theirs = ?, looks = ?, updated_at = ? WHERE id = ?", [next, looks, now.toISOString(), partner.id]);
 }
 async function part(sql, partner, now) {
-  await sql.run("UPDATE biz_partners SET state = 'gone', key = '', mine = '[]', theirs = '[]', updated_at = ? WHERE id = ?", [now.toISOString(), partner.id]);
+  await sql.run("UPDATE biz_partners SET state = 'gone', key = '', mine = '[]', theirs = '[]', known = NULL, updated_at = ? WHERE id = ?", [now.toISOString(), partner.id]);
   await dropAsks(sql, partner.id, now);
   await dropPartner(sql, partner.id, now);
 }
@@ -488,6 +488,26 @@ async function share(store, input, options = {}) {
   await store.sql.run("UPDATE biz_partners SET mine = ?, updated_at = ? WHERE id = ?", [next.mine, (options.now ?? /* @__PURE__ */ new Date()).toISOString(), partner.id]);
   await tell(store, next, { type: "agents" }, { ...options });
 }
+async function shareAlso(store, input, options = {}) {
+  const partner = await mustPartner(store.sql, input.partner);
+  if (partner.state !== "active") throw new BoardError("invalid_input", `Ya no est\xE1s conectado con ${partner.name}.`);
+  const known = input.on === true ? JSON.stringify((await shareable(store)).map((row) => row.agent)) : null;
+  await store.sql.run("UPDATE biz_partners SET known = ?, updated_at = ? WHERE id = ?", [known, (options.now ?? /* @__PURE__ */ new Date()).toISOString(), partner.id]);
+}
+async function shareNew(store, options = {}) {
+  const partners = await store.sql.all("SELECT * FROM biz_partners WHERE state = 'active' AND known IS NOT NULL", []);
+  if (partners.length === 0) return;
+  const can = (await shareable(store)).map((row) => row.agent);
+  await Promise.all(partners.map(async (partner) => {
+    const seen = list(partner.known ?? "[]");
+    const fresh = can.filter((name) => !seen.includes(name));
+    if (fresh.length === 0) return;
+    const mine = JSON.stringify([.../* @__PURE__ */ new Set([...list(partner.mine), ...fresh])]);
+    const known = JSON.stringify([...seen, ...fresh]);
+    const done = await store.sql.run("UPDATE biz_partners SET mine = ?, known = ?, updated_at = ? WHERE id = ? AND known = ? AND mine = ?", [mine, known, (options.now ?? /* @__PURE__ */ new Date()).toISOString(), partner.id, partner.known, partner.mine]);
+    if (done.changes > 0 && !partner.paused) await tell(store, { ...partner, mine, known }, { type: "agents" }, options);
+  }));
+}
 async function pause(store, input, options = {}) {
   const partner = await mustPartner(store.sql, input.partner);
   await store.sql.run("UPDATE biz_partners SET paused = ?, updated_at = ? WHERE id = ?", [input.paused === true ? 1 : 0, (options.now ?? /* @__PURE__ */ new Date()).toISOString(), partner.id]);
@@ -515,6 +535,7 @@ async function markSeen(sql, input, now = /* @__PURE__ */ new Date()) {
 async function businessView(store, options = {}) {
   const { sql } = store;
   await catchUp(store, options);
+  await shareNew(store, options);
   const now = options.now ?? /* @__PURE__ */ new Date();
   const partners = await sql.all("SELECT * FROM biz_partners WHERE state <> 'pending' ORDER BY created_at, id", []);
   const can = await shareable(store);
@@ -535,6 +556,7 @@ async function businessView(store, options = {}) {
         host: new URL(partner.url).host,
         state: partner.state,
         paused: partner.paused === 1,
+        also_new: partner.known !== null,
         since: partner.created_at,
         mine,
         theirs,
@@ -601,6 +623,8 @@ export {
   sendMessage,
   setState,
   share,
+  shareAlso,
+  shareNew,
   shareable,
   short,
   tell,

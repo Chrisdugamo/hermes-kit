@@ -35,12 +35,13 @@ import { MANAGER_LABEL } from "./manager.js";
 import { notifyAll, rememberHome, vapidKeys } from "./push.js";
 import { createMcpServer } from "./server.js";
 import { agentOptions, createAgent, removeAgent } from "./agents.js";
+import { askList, receiveList, registerFoundAgents } from "./team-sync.js";
 import { requestRoutineChange } from "./routines.js";
 import { askPage, backPage, invitePage, PAGE_HEADERS, stopPage } from "./permiso-pagina.js";
 import { challenge, decide, DOOR, keyOpens, metadata, readAsk, register, RESOURCE, ticket, ticketFits, trade } from "./permiso.js";
 import { kitConnection, kitDoor, kitDoorOpens, kitIdentity, kitRoute, kitSeen, kitUploads, kitView, nameOwner, openConnection, pasteTeam, platformLabel, readPicture, registerIntroduce, setPicture } from "./kit.js";
 import { newsFor } from "./news.js";
-import { acceptInvite, approve, businessChat, businessView, cancelInvite, decline, disconnect, forget, invite, inviteWorks, markSeen, pause, receive, retryMessage, sendMessage, share, welcome } from "./business.js";
+import { acceptInvite, approve, businessChat, businessView, cancelInvite, decline, disconnect, forget, invite, inviteWorks, markSeen, pause, receive, retryMessage, sendMessage, share, shareAlso, shareNew, welcome } from "./business.js";
 import { PARTNER_FILE_MAX, receiveFile } from "./business-files.js";
 import { addToGroup, approveInGroup, createGroup, declineInGroup, forgetGroup, groupChat, joinGroup, leaveGroup, removeFromGroup, retryInGroup, sayInGroup, syncGroup } from "./business-groups.js";
 import { ACCEPT, DELIVERY, FILE_DELIVERY } from "./business-link.js";
@@ -240,8 +241,13 @@ async function handleRequest(req, res, store, token, clients) {
     if (req.method === "POST" && url.pathname === "/api/bots/sync") {
       const body = await readBody(req);
       const bots = parseBotSync(body);
+      if (!bots.some((bot) => bot.name.trim())) {
+        sendJson(res, 400, { error: "invalid_input", message: "La lista lleg\xF3 vac\xEDa: no cambi\xE9 nada." });
+        return;
+      }
       clearBotCache();
       const saved = await replaceBots(storeSql(store), bots);
+      await shareNew(store);
       sendJson(res, 200, { bots: saved });
       return;
     }
@@ -497,6 +503,7 @@ async function serveBusiness(req, res, url, store, token) {
     "/invite/cancel": (body2) => cancelInvite(store.sql, body2.id),
     "/accept": (body2) => acceptInvite(store, body2.link, origin),
     "/share": (body2) => share(store, body2),
+    "/share/new": (body2) => shareAlso(store, body2),
     "/pause": (body2) => pause(store, body2),
     "/disconnect": (body2) => disconnect(store, body2),
     "/forget": (body2) => forget(store, body2),
@@ -549,7 +556,7 @@ async function serveSignInDoor(req, res, url, store, token) {
   const link = await kitConnection(store, token, "gemini");
   if (url.pathname === RESOURCE) {
     if (link && await keyOpens(store.sql, link.nonce, req.headers.authorization)) {
-      await serveKitDoor(req, res, store, token, { platform: "gemini", secret: link.secret, file: null });
+      await serveKitDoor(req, res, store, token, { platform: "gemini", secret: link.secret, file: null, list: false });
       return;
     }
     sendJson(res, 401, { error: "unauthorized" }, { "www-authenticate": challenge(origin, Boolean(req.headers.authorization)), "cache-control": "no-store" });
@@ -613,6 +620,14 @@ async function serveKitDoor(req, res, store, token, hit) {
     else sendJson(res, 405, { error: "method_not_allowed" });
     return;
   }
+  if (hit.list) {
+    if (req.method !== "POST" || hit.platform !== "grok") {
+      sendJson(res, 405, { error: "method_not_allowed" });
+      return;
+    }
+    await servePanelRead(res, async () => receiveList(store, parseBotSync(await readBody(req))));
+    return;
+  }
   if (req.method === "POST") await kitSeen(store, hit.platform);
   const origin = publicOrigin(req);
   await serveSharedDoor(req, res, store, {
@@ -620,7 +635,10 @@ async function serveKitDoor(req, res, store, token, hit) {
     server: (name, manager) => {
       const mcp = manager ? createDuetServer(store, `${origin}/ia/${hit.platform}/${hit.secret}/files/`, CLAUDE_DOOR) : createDotServer(store, kitDoor(token, hit.platform, hit.secret, name), origin);
       registerIntroduce(mcp, store, hit.platform);
-      if (hit.platform === "grok") registerWakeFailed(mcp, store);
+      if (hit.platform === "grok") {
+        registerWakeFailed(mcp, store);
+        registerFoundAgents(mcp, store);
+      }
       return mcp;
     }
   });
@@ -677,7 +695,7 @@ async function serveKit(req, res, url, store, token) {
   const rest = url.pathname.slice("/api/kit".length);
   const view = async () => {
     const found = await kitView(store, token, publicOrigin(req));
-    if (!ownerBrowser(req, token)) for (const row of found.platforms) row.link = null;
+    if (!ownerBrowser(req, token)) for (const row of found.platforms) row.link = row.sync = null;
     return found;
   };
   if (req.method === "GET" && rest === "") {
@@ -706,6 +724,10 @@ async function serveKit(req, res, url, store, token) {
     }
     if (rest === "/open") {
       await servePanelRead(res, async () => (await openConnection(store, body.platform, body.renew === true), view()));
+      return;
+    }
+    if (rest === "/agentes") {
+      await servePanelRead(res, async () => (await askList(store, body.quiet === true), body.quiet === true ? { ok: true } : view()));
       return;
     }
     if (rest === "/paste") {

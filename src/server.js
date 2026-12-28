@@ -9,6 +9,7 @@ import { BoardError } from "./errors.js";
 import { linkedFileIds } from "./files.js";
 import { isManagerName, MANAGER_LABEL, managerKeyed } from "./manager.js";
 import { readMeeting } from "./meeting-rows.js";
+import { registerFoundAgents } from "./team-sync.js";
 import { MEMORY_INSTRUCTIONS } from "./memory.js";
 import { registerMemoryTools } from "./memory-tools.js";
 import { markWorkdirMade, readSettings } from "./sessions.js";
@@ -171,6 +172,7 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
   );
   registerReviewTool(server, store, { guard });
   registerWakeFailed(server, store);
+  registerFoundAgents(server, store);
   server.registerTool(
     "close_task",
     {

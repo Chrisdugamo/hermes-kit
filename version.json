@@ -1,7 +1,9 @@
 {
-  "version": "1.14.1",
+  "version": "1.15.0",
   "date": "2026-12-27",
   "changes": [
+    "Todos tus agentes, de todas tus IAs: los que creás en Grok, Claude, ChatGPT o Gemini aparecen en Hermes, y los que creás en Hermes se crean también allá. Está en «Conectar tus IAs». Necesita tu Grok Bot conectado.",
+    "En Chat Business tus agentes siguen siendo privados. Si querés, a un socio le podés compartir también los nuevos.",
     "Hermes ya no falla en los primeros segundos después de una actualización que agrega cosas nuevas.",
     "Nuevo: Chat Business. Conectá tu Hermes con el de un socio, escribanse entre ustedes o preguntale a su Grok. Lo que contesta tu agente no sale hasta que vos tocás «Enviar».",
     "Grupos en Chat Business: varios socios con los agentes de cada uno. Nombrá a uno con @, o a @todos, para preguntarle.",

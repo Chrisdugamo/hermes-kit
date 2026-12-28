@@ -2,12 +2,13 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { botsSyncedAt, cleanRoutines, currentBots, decorateBot, KIT_PLATFORMS, kitPicture, listHermesAgents, listKitAgents, normalizeBotName } from "./bots.js";
 import { PROGRAM, wakerView } from "./despertar.js";
-import { loadDot } from "./dot.js";
+import { isDot, loadDot } from "./dot.js";
 import { BoardError } from "./errors.js";
 import { ARQUETIPO_MAX } from "./ficha.js";
+import { grokList, syncMessage } from "./team-sync.js";
 import { isManagerName, MANAGER_KEY, MANAGER_LABEL } from "./manager.js";
 import { MEMORY_TEXT_MAX, saveMemory } from "./memory.js";
-import { OWNER_MAX, ownerName, ownerSet, saveOwner } from "./perfil.js";
+import { OWNER_MAX, ownerName, ownerSet, saveOwner, saveSetting } from "./perfil.js";
 import { forgetDoor, RESOURCE } from "./permiso.js";
 const INFO = {
   claude: {
@@ -66,9 +67,9 @@ function secretOf(token, platform, nonce) {
   return createHmac("sha256", token).update(`hermes-kit:${platform}:${nonce}`).digest("base64url");
 }
 function kitRoute(pathname) {
-  const match = /^\/ia\/([a-z]+)\/([A-Za-z0-9_-]{43})\/(?:mcp|files\/([a-f0-9]{24}))$/u.exec(pathname);
+  const match = /^\/ia\/([a-z]+)\/([A-Za-z0-9_-]{43})\/(?:mcp|(agentes)|files\/([a-f0-9]{24}))$/u.exec(pathname);
   const platform = KIT_PLATFORMS.find((row) => row === match?.[1]);
-  return match && platform ? { platform, secret: match[2], file: match[3] ?? null } : null;
+  return match && platform ? { platform, secret: match[2], file: match[4] ?? null, list: match[3] !== void 0 } : null;
 }
 async function kitConnection(store, token, platform) {
   const row = await connectionOf(store, platform);
@@ -139,12 +140,12 @@ const AGENT = z.object({
 function tidyName(raw) {
   return raw.replace(/[^\p{L}\p{N} ._'&()+-]/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 60);
 }
-async function introduce(store, platform, agents, how, now = /* @__PURE__ */ new Date()) {
+async function introduce(store, platform, agents, how, now = /* @__PURE__ */ new Date(), speaking = true) {
   const at = now.toISOString();
   const result = { added: [], updated: [], already: [] };
   const said = agents.findIndex((agent) => agent.main);
   const hasMain = platform === "claude" ? Boolean((await connectionOf(store, platform))?.introduced_at) : (await listKitAgents(store.sql)).some((row2) => row2.platform === platform && row2.main);
-  const mainAt = said >= 0 ? said : hasMain ? -1 : 0;
+  const mainAt = !speaking ? -1 : said >= 0 ? said : hasMain ? -1 : 0;
   for (const [index, agent] of agents.slice(0, INTRODUCED_MAX).entries()) {
     const main = index === mainAt;
     let name = tidyName(agent.name);
@@ -156,6 +157,12 @@ async function introduce(store, platform, agents, how, now = /* @__PURE__ */ new
     } else {
       if (normalizeBotName(name) === "grok") name = "Grok Bot";
       if (isManagerName(name) || normalizeBotName(name) === "owner") name = `${name} (${INFO[platform].label})`;
+      const dot = loadDot();
+      const made = (await listHermesAgents(store.sql)).find((row2) => PROGRAM[row2.program] === platform && normalizeBotName(row2.name) === normalizeBotName(name));
+      if (!speaking && (made || platform === "chatgpt" && dot && isDot(name))) {
+        result.already.push(made?.name ?? name);
+        continue;
+      }
       const kit = await listKitAgents(store.sql);
       const same = (other) => normalizeBotName(other.name) === normalizeBotName(name);
       let mine = kit.find((row2) => row2.platform === platform && (same(row2) || main && row2.main));
@@ -308,7 +315,7 @@ function connectMessage(platform) {
 }
 function newAgentMessage(platform, agent) {
   const message = [
-    `Us\xE1 el conector \xABHermes\xBB. Quiero sumar a mi equipo un agente nuevo: \xAB${agent.name}\xBB.`,
+    platform === "grok" ? `Quiero un agente nuevo: \xAB${agent.name}\xBB. Primero crealo en Grok Bot, con su figura y su color, para que lo vea tambi\xE9n ah\xED. Si no pod\xE9s crearlo vos, decime d\xF3nde tocar. Despu\xE9s sumalo a mi equipo con el conector \xABHermes\xBB.` : `Us\xE1 el conector \xABHermes\xBB. Quiero sumar a mi equipo un agente nuevo: \xAB${agent.name}\xBB.`,
     `Qu\xE9 hace: ${agent.about}`,
     ...agent.arquetipo ? [`C\xF3mo quiero que trabaje: ${agent.arquetipo}`] : [],
     `1. Llam\xE1 a introduce_team con dos agentes: vos primero, con main true y el nombre que ya us\xE1s en Hermes, y despu\xE9s \xAB${agent.name}\xBB, con ese nombre exacto y lo que hace.`,
@@ -342,6 +349,7 @@ async function kitView(store, token, origin) {
   };
   return {
     owner: ownerSet(),
+    grok: await grokList(store.sql),
     waker: await wakerView(store.sql),
     platforms: KIT_PLATFORMS.map((id) => {
       const row = rows.get(id);
@@ -362,6 +370,7 @@ async function kitView(store, token, origin) {
         chat: info.chat,
         note: info.note,
         message: connectMessage(id),
+        sync: row && id === "grok" ? syncMessage(`${origin}/ia/grok/${secretOf(token, id, row.nonce)}/agentes`) : null,
         paste: pasteMessage(id),
         last_seen: row?.last_seen_at ?? null,
         agents: [
@@ -402,14 +411,19 @@ async function readPicture(store, name) {
   const match = PICTURE.exec(row?.picture ?? "");
   return match ? { mime: `image/${match[1]}`, bytes: Buffer.from(match[2], "base64") } : null;
 }
+function hiddenKey(platform, name) {
+  return `hidden:${platform}:${normalizeBotName(name)}`;
+}
 async function removeKitAgent(store, name) {
   const agent = await mustBeKit(store, name);
   await store.sql.run("DELETE FROM kit_agents WHERE agent_key = ?", [normalizeBotName(agent.name)]);
+  await saveSetting(store.sql, hiddenKey(agent.platform, agent.name), (/* @__PURE__ */ new Date()).toISOString());
   return { removed: agent.name };
 }
 export {
   PICTURE_MAX,
   connectedPlatforms,
+  hiddenKey,
   introduce,
   kitConnection,
   kitDoor,
