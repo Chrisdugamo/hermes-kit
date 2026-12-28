@@ -1,7 +1,12 @@
 {
-  "version": "1.13.1",
+  "version": "1.14.1",
   "date": "2026-12-27",
   "changes": [
+    "Hermes ya no falla en los primeros segundos después de una actualización que agrega cosas nuevas.",
+    "Nuevo: Chat Business. Conectá tu Hermes con el de un socio, escribanse entre ustedes o preguntale a su Grok. Lo que contesta tu agente no sale hasta que vos tocás «Enviar».",
+    "Grupos en Chat Business: varios socios con los agentes de cada uno. Nombrá a uno con @, o a @todos, para preguntarle.",
+    "En Chat Business, los @nombres salen en anaranjado, con un toque de escarcha al escribirlos, y podés adjuntar fotos, videos y archivos de hasta 4 MB. Lo que quiera adjuntar tu agente también espera tu permiso.",
+    "Los agentes de tus socios llegan con su nombre y su figura: la misma forma, color o foto que tienen en su Hermes.",
     "El menú del teléfono ahora es negro, y entra y sale más suave: sigue la velocidad de tu dedo y frena sin golpes.",
     "El menú del teléfono se abre como en la app de Claude: la página se corre a la derecha, lo podés abrir y cerrar deslizando, y todo tiene un tamaño más cómodo. Buscar, nueva sesión y ajustes quedan abajo, al alcance del pulgar.",
     "En una reunión o en una sesión, tocá el título de arriba y volvés al inicio de una vez.",

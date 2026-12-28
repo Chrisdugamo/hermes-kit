@@ -64,6 +64,8 @@
     folder: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 12v5M9.5 14.5h5"/></svg>',
     files: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5h6l2 2.5h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
     meet: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="12" rx="6" ry="4"/><circle cx="12" cy="4.2" r="1.7"/><circle cx="12" cy="19.8" r="1.7"/><circle cx="3.6" cy="12" r="1.7"/><circle cx="20.4" cy="12" r="1.7"/></svg>',
+    // Two bubbles facing each other: Chat Business.
+    business: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 14V6A2 2 0 0 1 5.5 4h7a2 2 0 0 1 2 2v3.500a2 2 0 0 1-2 2H6.500z"/><path d="M18 9.500h.5a2 2 0 0 1 2 2V20l-3-2.500h-6a2 2 0 0 1-2-2V15"/></svg>',
     addAgent: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="3.6"/><path d="M3.5 20c.6-3.6 3.2-5.6 6.5-5.6 1.6 0 3 .4 4.1 1.2"/><path d="M18.5 14v6M15.5 17h6"/></svg>',
     link: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5"/><path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 17v4"/></svg>',
     copy: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"/></svg>',
@@ -184,6 +186,8 @@
   naScreen.className = "screen newagent-screen";
   const kitScreen = document.createElement("section");
   kitScreen.className = "screen kit-screen";
+  const bizScreen = document.createElement("section");
+  bizScreen.className = "screen business-screen";
   const meScreen = document.createElement("section");
   meScreen.className = "screen me-screen";
   const ficha = document.createElement("aside");
@@ -194,7 +198,7 @@
   pop.hidden = true;
   pop.setAttribute("role", "menu");
   document.body.prepend(side, scrim);
-  document.body.append(session, meetScreen, nsScreen, naScreen, kitScreen, meScreen, ficha, pop);
+  document.body.append(session, meetScreen, nsScreen, naScreen, kitScreen, bizScreen, meScreen, ficha, pop);
   document.body.classList.add("hermes");
   side.innerHTML = `
     <div class="hs-scroll"><div class="hs-top">
@@ -203,6 +207,7 @@
       <button type="button" class="hs-item hs-new-session" data-go="new-session">${ICON.plus}${ICON.pen}<span>Nueva sesi\xF3n</span></button>
       <button type="button" class="hs-item" data-go="stage">${ICON.team}<span>Equipo y tablero</span></button>
       <button type="button" class="hs-item" data-go="chat">${ICON.chat}<span>Chat</span><b class="hs-badge" hidden></b></button>
+      <button type="button" class="hs-item" data-go="business">${ICON.business}<span>Chat Business</span><b class="hs-badge" hidden></b></button>
       <button type="button" class="hs-item" data-go="meeting">${ICON.meet}<span>Reuni\xF3n</span></button>
       <button type="button" class="hs-item" data-go="new-agent">${ICON.addAgent}<span>Nuevo agente</span></button>
       <button type="button" class="hs-item" data-go="kit">${ICON.link}<span>Conectar tus IAs</span></button>
@@ -220,7 +225,7 @@
   function sessionsBySection() {
     const away = archived();
     const inMeetings = new Set((bridge()?.snapshot()?.meetings || []).flatMap((row) => row.consultas || [row.consulta_id]).filter(Boolean));
-    const tasks = [...bridge()?.snapshot()?.tasks || []].filter((task) => !isGone(task.id) && !away.has(task.id) && (!task.consulta_id || !inMeetings.has(task.consulta_id))).sort((a, b) => lively(b) - lively(a));
+    const tasks = [...bridge()?.snapshot()?.tasks || []].filter((task) => !isGone(task.id) && !away.has(task.id) && !task.consulta_id?.startsWith("socio_") && (!task.consulta_id || !inMeetings.has(task.consulta_id))).sort((a, b) => lively(b) - lively(a));
     const query = plain(state.query).trim();
     const hits = query ? tasks.filter((task) => plain(task.title).includes(query)) : tasks;
     const groups = new Map(state.folders.map((folder) => [folder.id, []]));
@@ -329,7 +334,11 @@
     paintCurrent();
   }
   function paintBadge() {
-    const badge = side.querySelector(".hs-badge");
+    const asks = side.querySelector('[data-go="business"] .hs-badge');
+    const waiting = bridge()?.snapshot()?.business?.waiting || 0;
+    asks.hidden = waiting === 0;
+    asks.textContent = String(waiting);
+    const badge = side.querySelector('[data-go="chat"] .hs-badge');
     const count = bridge()?.unread() || 0;
     badge.hidden = count < 1;
     badge.textContent = String(count);
@@ -337,7 +346,7 @@
   function paintCurrent() {
     const view = document.body.dataset.view;
     side.querySelectorAll(".hs-item[data-go]").forEach((item) => {
-      const on = item.dataset.go === "chat" && view === "chat" || item.dataset.go === "stage" && view === "stage" || item.dataset.go === "meeting" && view === "meeting" && meet.mode === "new" || item.dataset.go === "new-session" && view === "new-session" || item.dataset.go === "new-agent" && view === "new-agent" || item.dataset.go === "kit" && view === "kit" || item.dataset.go === "me" && view === "me";
+      const on = item.dataset.go === "chat" && view === "chat" || item.dataset.go === "stage" && view === "stage" || item.dataset.go === "meeting" && view === "meeting" && meet.mode === "new" || item.dataset.go === "new-session" && view === "new-session" || item.dataset.go === "new-agent" && view === "new-agent" || item.dataset.go === "kit" && view === "kit" || item.dataset.go === "business" && view === "business" || item.dataset.go === "me" && view === "me";
       item.classList.toggle("on", on);
       if (on) item.setAttribute("aria-current", "page");
       else item.removeAttribute("aria-current");
@@ -710,6 +719,10 @@
     }
     if (go === "kit") {
       openKit();
+      return;
+    }
+    if (go === "business") {
+      openBusiness();
       return;
     }
     leaveMeeting();
@@ -2254,6 +2267,714 @@ ${task.context}` : "";
       meScreen.querySelector(".me-save").disabled = !field.value.trim();
     });
   }
+  const biz = { view: null, group: null, page: null, pick: null, partner: null, chat: null, messages: null, key: "", painted: "", at: "", note: "", busy: "", link: null, copied: false, join: false, editing: {}, texts: {}, files: {}, drop: {}, glow: { place: null, at: {} }, joinText: "", shown: "", count: 0 };
+  const BIZ_LOCK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  const bizShort = (name) => String(name || "").split(/\s+-\s+/)[0];
+  const bizPartner = () => biz.view?.partners.find((row) => row.id === biz.partner) || null;
+  function bizFace(name, size = 44) {
+    return `<span class="bz-face" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px" aria-hidden="true">${esc([...String(name || "?")][0].toUpperCase())}</span>`;
+  }
+  function bizBot(name, size = 44, look = null) {
+    const drawn = look ? bridge()?.look(look, name, size) : figure(name, size);
+    return `<span class="bz-bot" style="width:${size}px;height:${size}px" aria-hidden="true">${drawn || ""}</span>`;
+  }
+  const BIZ_PLAIN = { shape: "blob", color: "gray" };
+  const bizLookIn = (group, member, agent) => member === group.you ? null : group.looks[`${member}|${agent}`] || BIZ_PLAIN;
+  function bizPieces(value, names) {
+    const known = [...new Set(names)].sort((a, b) => b.length - a.length);
+    const text = String(value ?? "");
+    const pieces = [];
+    let from = 0;
+    const letter = /[\p{L}\p{N}]/u;
+    for (let at = text.indexOf("@"); at >= 0; at = text.indexOf("@", at + 1)) {
+      if (at < from || letter.test(text[at - 1] || "") || /https?:\/\/\S*$/u.test(text.slice(0, at))) continue;
+      const name = known.find((one) => plain(text.slice(at + 1, at + 1 + one.length)) === plain(one) && !letter.test(text[at + 1 + one.length] || ""));
+      if (!name) continue;
+      pieces.push([text.slice(from, at), false], [text.slice(at, at + 1 + name.length), true]);
+      from = at + 1 + name.length;
+    }
+    pieces.push([text.slice(from), false]);
+    return pieces;
+  }
+  function bizFrost(length, gone) {
+    const any = (index, by) => (index + 1) * by % 1;
+    return Array.from({ length: Math.min(48, 20 + length * 3) }, (_, index) => {
+      const star = index % 7 === 3;
+      const x = any(index, 0.61803);
+      const size = star ? 6 + any(index, 0.37) * 5 : 1 + any(index, 0.73) * 1.8;
+      const at = Math.round(x * 800 + any(index, 0.41421) * 380 - gone);
+      const lasts = Math.round(1e3 + any(index, 0.27) * 800);
+      return `<i class="${star ? "star" : ""}" style="left:${(x * 106 - 3).toFixed(1)}%;top:${(any(index, 0.75488) * 116 - 8).toFixed(1)}%;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;--x:${(any(index, 0.53) * 12 - 4).toFixed(1)}px;--y:${(-3 - any(index, 0.89) * 9).toFixed(1)}px;animation-delay:${at}ms;animation-duration:${lasts}ms"></i>`;
+    }).join("");
+  }
+  const bizTextHTML = (value, names) => bizPieces(value, names).map(([text, at]) => at ? `<span class="bz-at">${esc(text)}</span>` : textHTML(text)).join("");
+  function bizNames(partner, group) {
+    if (group) {
+      const agents = group.labels.map((row) => [row.label, bizBot(row.a, 22, bizLookIn(group, row.m, row.a))]);
+      const people = group.members.filter((row) => row.id !== group.you && row.joined && !agents.some(([name]) => plain(name) === plain(row.name))).map((row) => [row.name, bizFace(row.name, 22)]);
+      return { agents: [...agents.length > 1 ? [["todos", ""]] : [], ...agents], people };
+    }
+    return { agents: partner && biz.chat === "persona" ? partner.theirs.map((name) => [bizShort(name), bizBot(name, 22, partner.looks[name] || BIZ_PLAIN)]) : [], people: [] };
+  }
+  const bizKnown = (partner, group) => {
+    const { agents, people } = bizNames(partner, group);
+    return [...agents, ...people].map(([name]) => name).concat(group ? group.members.map((row) => row.name) : partner ? [partner.name, ...[...partner.theirs, ...partner.mine].map(bizShort)] : []);
+  };
+  function bizBubble(row, names) {
+    const files = filesOf(row.files);
+    return `<div class="bub${row.text ? "" : " only-files"}">${row.text ? `<span class="said-text">${bizTextHTML(row.text, names)}</span>` : ""}${files}</div>`;
+  }
+  function bizChat(partner, chat) {
+    const [kind, ...rest] = chat.split(":");
+    const agent = rest.join(":");
+    if (kind === "suyo") return { kind, agent, title: bizShort(agent), under: `Agente de ${partner.name}` };
+    if (kind === "mio") return { kind, agent, title: bizShort(agent), under: `Lo que ${partner.name} le pregunta a tu agente` };
+    return { kind, agent: "", title: partner.name, under: "Chat entre ustedes dos" };
+  }
+  async function openBusiness() {
+    leaveSession();
+    leaveMeeting();
+    Object.assign(biz, { group: null, page: null, pick: null, partner: null, chat: null, messages: null, note: "", link: null, join: false, painted: "" });
+    document.body.dataset.view = "business";
+    toggleDrawer(false);
+    paintSide();
+    paintBiz();
+    await pullBiz();
+  }
+  async function pullBiz() {
+    const { partner, chat, group } = biz;
+    try {
+      const [view, said] = await Promise.all([api("/api/business"), group ? api(`/api/business/group?group=${encodeURIComponent(group)}`) : chat ? api(`/api/business/chat?partner=${encodeURIComponent(partner)}&chat=${encodeURIComponent(chat)}`) : null]);
+      biz.view = view;
+      if (biz.link && !view.invites.some((row) => row.id === biz.linkId)) biz.link = null;
+      if (said && biz.partner === partner && biz.chat === chat && biz.group === group) biz.messages = said.messages;
+      if (biz.group && !bizGroup()) Object.assign(biz, { group: null, page: null, messages: null });
+      if (biz.partner && !bizPartner()) Object.assign(biz, { partner: null, chat: null, messages: null });
+    } catch (error) {
+      if (!biz.view) biz.note = error.message === "Failed to fetch" ? "Sin conexi\xF3n con tu Hermes. Prob\xE1 de nuevo." : error.message;
+    }
+    paintBiz();
+    if (group && biz.group === group && !biz.page && document.body.dataset.view === "business" && !document.hidden && bizGroup()?.waiting > bizGroup()?.drafts && bizGroup()?.state !== "invited") {
+      api("/api/business/seen", { method: "POST", body: { partner: group, chat: "grupo" } }).catch(() => {
+      });
+    }
+    if (chat && biz.chat === chat && document.body.dataset.view === "business" && !document.hidden && bizPartner()?.chats.find((row) => row.chat === chat)?.waiting) {
+      api("/api/business/seen", { method: "POST", body: { partner, chat } }).catch(() => {
+      });
+    }
+  }
+  async function bizDo(path, body, mark = path) {
+    if (biz.busy) return null;
+    biz.busy = mark;
+    biz.note = "";
+    paintBiz();
+    let done = null;
+    try {
+      done = await api(`/api/business${path}`, { method: "POST", body });
+    } catch (error) {
+      biz.note = error.message;
+    }
+    biz.busy = "";
+    await pullBiz();
+    return done;
+  }
+  function bizGo(partner, chat) {
+    Object.assign(biz, { group: null, page: null, pick: null, partner, chat, messages: null, note: "", join: false, link: null });
+    paintBiz();
+    pullBiz();
+  }
+  function bizHead(title, under, more) {
+    return `<header class="hv-head"><button type="button" class="round hv-back" aria-label="Volver">${biz.partner || biz.group || biz.page ? ICON.back : ICON.close}</button>
+      <div class="hv-titles"><h1>${esc(title)}</h1><p>${esc(under)}</p></div>${more ? `<button type="button" class="round bz-more hs-more" aria-label="Opciones de ${esc(title)}" aria-haspopup="menu">${ICON.more}</button>` : ""}</header>`;
+  }
+  const bizNote = () => biz.note ? `<p class="hm-error" role="alert">${esc(biz.note)}</p>` : "";
+  const bizCount = (n) => n ? `<b class="bz-count" aria-label="${n} por ver">${n}</b>` : "";
+  function bizHome(view) {
+    const rows = view.partners.map((row) => {
+      const waiting = row.chats.reduce((sum, chat) => sum + chat.waiting, 0);
+      const drafts = row.chats.reduce((sum, chat) => sum + chat.drafts, 0);
+      const last = row.chats.map((chat) => chat.last).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at))[0];
+      const words = row.state === "gone" ? "Desconectado" : row.paused ? "En pausa" : drafts ? "Hay una pregunta que espera por vos" : last ? `${last.author === owner() ? "Vos" : bizShort(last.author)}: ${last.text}` : "Conectado. Escribile cuando quieras.";
+      return `<button type="button" class="kit-row${row.state === "gone" ? " bz-off" : ""}" data-partner="${esc(row.id)}">${bizFace(row.name)}<span class="kit-words"><strong>${esc(row.name)}</strong><small>${esc(words)}</small></span>${bizCount(waiting)}</button>`;
+    }).join("");
+    const link = biz.link ? `<section class="kit-extra bz-link"><h3>Tu invitaci\xF3n</h3><p>Mand\xE1sela a tu socio. Sirve una sola vez y tiene 48 horas para aceptarla; ya conectados, no vence. Copiala ahora: por seguridad no se vuelve a mostrar.</p><code>${esc(biz.link)}</code><button type="button" class="kit-copy" data-biz="copy">${biz.copied ? ICON.check : ICON.copy}<span>${biz.copied ? "Copiada" : "Copiar invitaci\xF3n"}</span></button></section>` : "";
+    const join = biz.join ? `<section class="kit-extra"><h3>Peg\xE1 la invitaci\xF3n</h3><p>Es el enlace que te mand\xF3 tu socio.</p><input id="bz-join" class="bz-input" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://\u2026/socio/\u2026" aria-label="Enlace de la invitaci\xF3n" value="${esc(biz.joinText)}" />
+      <div class="bz-acts"><button type="button" class="na-main" data-biz="accept"${biz.joinText.trim() && !biz.busy ? "" : " disabled"}>${biz.busy === "accept" ? "Conectando\u2026" : "Conectar"}</button><button type="button" class="na-ghost" data-biz="nojoin">Cancelar</button></div></section>` : "";
+    const open = view.invites.length && !biz.link ? `<div class="bz-invites">${view.invites.map((row) => `<p><span>Invitaci\xF3n sin usar, vence el ${esc(when(row.expires_at))}</span><button type="button" class="me-link" data-cancel="${esc(row.id)}">Cancelar</button></p>`).join("")}</div>` : "";
+    return `<div class="kit-list bz-home">${bizNote()}
+      ${view.groups.length ? `<section class="bz-part bz-rows"><h2>Grupos</h2>${view.groups.map(bizGroupRow).join("")}</section>${rows ? '<h2 class="bz-title">Socios</h2>' : ""}` : ""}
+      ${rows || (biz.join || biz.link || view.groups.length ? "" : `<div class="bz-empty">${ICON.business}<h2>Conect\xE1 tu Hermes con el de un socio</h2><p>Chatean ustedes dos, o le pregunt\xE1s a su Grok y \xE9l a tus agentes. Lo que contesta tu agente no sale hasta que vos lo aprob\xE1s.</p></div>`)}
+      ${link}${join}
+      ${biz.join ? "" : `<div class="bz-acts bz-start">${view.partners.some((row) => row.state === "active") ? '<button type="button" class="na-main" data-biz="newgroup">Crear un grupo</button>' : ""}<button type="button" class="${view.partners.length || biz.link ? "na-ghost" : "na-main"}" data-biz="invite"${biz.busy ? " disabled" : ""}>${biz.busy === "invite" ? "Creando\u2026" : biz.link ? "Otra invitaci\xF3n" : "Invitar a un socio"}</button><button type="button" class="na-ghost" data-biz="join">Tengo una invitaci\xF3n</button></div>`}
+      ${open}</div>`;
+  }
+  function bizRow(partner, chat) {
+    const about = bizChat(partner, chat.chat);
+    const last = chat.last ? `${chat.last.author === owner() ? "Vos" : bizShort(chat.last.author)}: ${chat.last.text}` : about.kind === "persona" ? "Escribile directo" : about.kind === "suyo" ? "Preguntale algo" : "Todav\xEDa no le pregunt\xF3 nada";
+    const words = chat.drafts ? "Hay una pregunta que espera por vos" : !chat.open ? "Ya no se comparte" : last;
+    return `<button type="button" class="kit-row${chat.open ? "" : " bz-off"}" data-chat="${esc(chat.chat)}">${about.kind === "persona" ? bizFace(partner.name) : about.kind === "suyo" ? bizBot(about.agent, 44, partner.looks[about.agent] || BIZ_PLAIN) : `<span class="kit-fig">${figure(about.agent, 40)}</span>`}<span class="kit-words"><strong>${esc(about.title)}</strong><small>${esc(words)}</small></span>${bizCount(chat.waiting)}</button>`;
+  }
+  function bizPartnerHTML(view, partner) {
+    const of = (kind) => partner.chats.filter((row) => row.chat === kind || row.chat.startsWith(`${kind}:`)).filter((row) => kind !== "mio" || row.last).map((row) => bizRow(partner, row)).join("");
+    const gone = partner.state === "gone";
+    const share = gone ? "" : `<section class="bz-part"><h2>Lo que vos compart\xEDs</h2><p class="hm-muted">Mientras est\xE9 apagado, ${esc(partner.name)} no sabe que existe. Solo se comparten agentes de Grok.</p>
+      ${view.shareable.length ? `<div class="bz-share">${view.shareable.map((row) => {
+      const on = partner.mine.includes(row.agent);
+      return `<button type="button" role="switch" aria-checked="${on}" data-share="${esc(row.agent)}"${biz.busy ? " disabled" : ""}><span class="kit-fig">${figure(row.agent, 34)}</span><span class="kit-words"><strong>${esc(bizShort(row.agent))}</strong><small>${esc(row.does)}</small></span><i class="hf-switch${on ? " on" : ""}" aria-hidden="true"></i></button>`;
+    }).join("")}</div>` : '<p class="hm-muted">Todav\xEDa no ten\xE9s agentes de Grok en tu equipo. Agregalos en \xABConectar tus IAs\xBB.</p>'}</section>`;
+    return `<div class="kit-list bz-one">${bizNote()}
+      ${gone ? '<p class="bz-state">Ya no est\xE1n conectados. Los mensajes siguen ac\xE1 hasta que los borres.</p>' : partner.paused ? '<div class="bz-state"><span>En pausa: no entra ni sale nada.</span><button type="button" class="me-link" data-biz="resume">Reanudar</button></div>' : ""}
+      ${of("persona")}
+      <section class="bz-part"><h2>Sus agentes</h2>${of("suyo") || `<p class="hm-muted">${gone ? "Sin conversaciones." : `${esc(partner.name)} todav\xEDa no comparte ninguno.`}</p>`}</section>
+      ${of("mio") ? `<section class="bz-part"><h2>Lo que les pregunta a los tuyos</h2>${of("mio")}</section>` : ""}
+      ${share}</div>`;
+  }
+  const BIZ_STATE = {
+    sending: () => "Enviando\u2026",
+    waiting: (partner, agent) => `${bizShort(agent)} lo est\xE1 viendo`,
+    permission: (partner) => `Ya contest\xF3. Espera el permiso de ${partner.name}`,
+    declined: (partner) => `${partner.name} prefiri\xF3 no contestar`
+  };
+  function bizAsk(place2, row, agent) {
+    const who = esc(bizShort(agent));
+    if (row.state === "declined") return `<p class="bz-word">${who} no contest\xF3</p>`;
+    if (!place2.active || !["asked", "draft", "stuck"].includes(row.state)) return "";
+    const editing = biz.editing[row.id];
+    const text = biz.texts[row.id] ?? row.draft ?? "";
+    const off = biz.busy || place2.paused ? " disabled" : "";
+    const answered = row.draft !== null && row.draft !== void 0;
+    const brings = bizBrings(row);
+    if (!editing && row.state !== "draft") {
+      return `<div class="bz-wait"><p>${row.state === "stuck" ? `${who} no pudo contestar${row.note ? `: ${esc(row.note)}` : "."}` : `${who} la est\xE1 pensando. Te aviso cuando tenga la respuesta.`}</p><div class="bz-acts"><button type="button" class="na-ghost" data-edit="${row.id}">Contestar yo</button><button type="button" class="na-ghost" data-decline="${row.id}"${off}>No contestar</button></div></div>`;
+    }
+    return `<section class="bz-draft" aria-label="Respuesta esperando tu permiso"><header>${BIZ_LOCK}<span>${answered ? `${who} contest\xF3. Falta tu permiso` : "Tu respuesta"}</span></header>
+      ${editing ? `<textarea id="bz-${row.id}" data-text="${row.id}" rows="4" maxlength="4000" aria-label="Respuesta para ${esc(place2.whom)}">${esc(text)}</textarea>` : `<div class="bz-text">${bizTextHTML(text, place2.names || [])}</div>`}
+      ${brings.length ? `<div class="bub bz-brings">${brings.map((file) => `<div>${filesOf([file])}<button type="button" data-leave="${row.id}|${esc(file.id)}" aria-label="No mandar ${esc(file.name)}">${ICON.close}</button></div>`).join("")}</div>` : ""}
+      ${row.note ? `<small>${esc(row.note)}</small>` : ""}
+      <small>${row.helped ? "Con ayuda de Claude. " : ""}${esc(place2.blind)}</small>
+      <div class="bz-acts"><button type="button" class="na-main" data-approve="${row.id}"${text.trim() || brings.length ? off : " disabled"}>${biz.busy === `ok${row.id}` ? "Enviando\u2026" : "Enviar"}</button>${editing ? `<button type="button" class="na-ghost" data-unedit="${row.id}">${answered ? "Dejarla como estaba" : "Cancelar"}</button>` : `<button type="button" class="na-ghost" data-edit="${row.id}">Cambiar</button>`}<button type="button" class="na-ghost" data-decline="${row.id}"${off}>No enviar</button></div></section>`;
+  }
+  const bizBrings = (row) => (row.draft_files || []).filter((file) => !(biz.drop[row.id] || []).includes(file.id));
+  function bizFailed(row, again) {
+    return `<div class="bz-failed"><span>No se envi\xF3. ${esc(row.note || "")}</span>${again ? `<button type="button" class="me-link" data-retry="${row.id}"${biz.busy ? " disabled" : ""}>Reintentar</button>` : ""}</div>`;
+  }
+  function bizDay(when2, day) {
+    const at = new Date(when2);
+    const today = at.toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" });
+    return [today === day ? "" : `<p class="day"><span>${esc(at.toDateString() === (/* @__PURE__ */ new Date()).toDateString() ? "Hoy" : today)}</span></p>`, today];
+  }
+  function bizLog(partner, about) {
+    if (!biz.messages) return '<p class="hv-wait">Cargando\u2026</p>';
+    if (!biz.messages.length) {
+      const words = about.kind === "persona" ? `Lo que escribas ac\xE1 le llega a ${partner.name}, a su Hermes.` : about.kind === "suyo" ? `Preguntale algo a ${about.title}. ${partner.name} revisa la respuesta antes de que te llegue.` : `Cuando ${partner.name} le pregunte algo a ${about.title}, lo ves ac\xE1. Nada sale sin tu permiso.`;
+      return `<p class="bz-hint">${esc(words)}</p>`;
+    }
+    let day = "";
+    const rows = biz.messages.map((row) => {
+      const at = new Date(row.at);
+      const [head, next] = bizDay(row.at, day);
+      day = next;
+      const state2 = row.mine ? BIZ_STATE[row.state]?.(partner, about.agent) || "" : "";
+      const meta = [at.toLocaleTimeString("es", { hour: "numeric", minute: "2-digit" }), row.helped && row.re ? "Con ayuda de Claude" : "", state2].filter(Boolean).join(" \xB7 ");
+      const isAgent = Boolean(about.agent) && row.author === about.agent;
+      const face = row.mine ? "" : `<span class="ava">${isAgent ? bizBot(about.agent, 28, partner.looks[about.agent] || BIZ_PLAIN) : bizFace(row.author, 28)}</span>`;
+      const name = row.mine && !isAgent ? "" : `<span class="who-name${row.mine ? " bz-mine" : ""}">${row.mine ? bizBot(about.agent, 20) : ""}${esc(bizShort(row.author))}</span>`;
+      const failed = row.mine && row.state === "failed" ? bizFailed(row, partner.state === "active") : "";
+      return `${head}<div class="grp${row.mine ? " mine" : ""}">${face}<div class="stack">${name}${bizBubble(row, bizKnown(partner, null))}<span class="meta">${esc(meta)}</span></div></div>${failed}${about.kind === "mio" && !row.mine ? bizAsk({ active: partner.state === "active", paused: partner.paused, whom: partner.name, blind: `${partner.name} todav\xEDa no ve nada de esto.` }, row, about.agent) : ""}`;
+    }).join("");
+    return `<div class="log hv-log">${rows}</div>`;
+  }
+  const bizGroup = () => biz.view?.groups.find((row) => row.id === biz.group) || null;
+  const bizAnd = (names) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} y ${names.at(-1)}`;
+  function bizOpen(group, page = null) {
+    Object.assign(biz, { group, page, partner: null, chat: null, messages: null, note: "", join: false, link: null, pick: null });
+    paintBiz();
+    pullBiz();
+    if (group && !page) api("/api/business/group/sync", { method: "POST", body: { group } }).then(() => {
+      if (biz.group === group) pullBiz();
+    }).catch(() => {
+    });
+  }
+  function bizGroupRow(group) {
+    const others = group.members.filter((row) => row.id !== group.you).map((row) => row.name);
+    const last = group.last ? `${group.last.mine ? "Vos" : bizShort(group.last.author)}: ${group.last.text}` : others.length ? `Con ${bizAnd(others)}` : "Todav\xEDa no hay nadie m\xE1s";
+    const words = group.state === "invited" ? `${group.host} te invit\xF3` : group.state === "gone" ? "Cerrado" : group.drafts ? "Hay una respuesta que espera por vos" : last;
+    return `<button type="button" class="kit-row${group.state === "gone" ? " bz-off" : ""}" data-group="${esc(group.id)}"><span class="bz-face" style="width:44px;height:44px" aria-hidden="true">${ICON.business}</span><span class="kit-words"><strong>${esc(group.name)}</strong><small>${esc(words)}</small></span>${bizCount(group.waiting)}</button>`;
+  }
+  function bizAgents(on, attr) {
+    if (!biz.view.shareable.length) return '<p class="hm-muted">Todav\xEDa no ten\xE9s agentes de Grok en tu equipo. Agregalos en \xABConectar tus IAs\xBB.</p>';
+    return `<div class="bz-share">${biz.view.shareable.map((row) => {
+      const yes = on.includes(row.agent);
+      return `<button type="button" role="switch" aria-checked="${yes}" data-${attr}="${esc(row.agent)}"${biz.busy ? " disabled" : ""}><span class="kit-fig">${figure(row.agent, 34)}</span><span class="kit-words"><strong>${esc(bizShort(row.agent))}</strong><small>${esc(row.does)}</small></span><i class="hf-switch${yes ? " on" : ""}" aria-hidden="true"></i></button>`;
+    }).join("")}</div>`;
+  }
+  function bizPick() {
+    biz.pick || (biz.pick = { name: "", partners: [], agents: biz.view.shareable.map((row) => row.agent) });
+    return biz.pick;
+  }
+  function bizPartnerPicks(partners, picked) {
+    return `<div class="bz-share">${partners.map((row) => {
+      const yes = picked.includes(row.id);
+      return `<button type="button" role="switch" aria-checked="${yes}" data-pickpartner="${esc(row.id)}"${biz.busy ? " disabled" : ""}>${bizFace(row.name, 34)}<span class="kit-words"><strong>${esc(row.name)}</strong></span><i class="hf-switch${yes ? " on" : ""}" aria-hidden="true"></i></button>`;
+    }).join("")}</div>`;
+  }
+  const bizFree = () => biz.view.partners.filter((row) => row.state === "active" && !row.paused);
+  function bizNewGroup() {
+    const pick = bizPick();
+    const ready = pick.name.trim() && pick.partners.length && !biz.busy;
+    return `<div class="kit-list bz-one">${bizNote()}
+      <section class="bz-part"><h2><label for="bz-gname">Nombre del grupo</label></h2><input id="bz-gname" class="bz-input" type="text" maxlength="60" autocomplete="off" placeholder="Por ejemplo, Proyecto playa" value="${esc(pick.name)}" /></section>
+      <section class="bz-part"><h2>Socios</h2>${bizPartnerPicks(bizFree(), pick.partners)}<p class="hm-muted">A cada uno le llega la invitaci\xF3n, y elige qu\xE9 agentes trae.</p></section>
+      <section class="bz-part"><h2>Tus agentes en el grupo</h2>${bizAgents(pick.agents, "pickagent")}<p class="hm-muted">Contestan solo cuando alguien los nombra con @, y nada sale sin tu permiso.</p></section>
+      <div class="bz-acts bz-start"><button type="button" class="na-main" data-biz="makegroup"${ready ? "" : " disabled"}>${biz.busy === "makegroup" ? "Creando\u2026" : "Crear el grupo"}</button></div></div>`;
+  }
+  function bizInvited(group) {
+    const pick = bizPick();
+    const others = group.members.filter((row) => row.id !== group.you);
+    return `<div class="kit-list bz-one">${bizNote()}
+      <p class="bz-lead">${esc(group.host)} te invit\xF3 a este grupo. Si entr\xE1s, todos leen lo que escribas ac\xE1, y vos ves lo que se diga desde ese momento.</p>
+      <section class="bz-part"><h2>Qui\xE9nes est\xE1n</h2>${bizPeople(group, others)}</section>
+      <section class="bz-part"><h2>Tus agentes en el grupo</h2>${bizAgents(pick.agents, "pickagent")}<p class="hm-muted">Contestan solo cuando alguien los nombra con @, y nada sale sin tu permiso.</p></section>
+      <div class="bz-acts bz-start"><button type="button" class="na-main" data-biz="joingroup"${biz.busy ? " disabled" : ""}>${biz.busy === "joingroup" ? "Entrando\u2026" : "Entrar al grupo"}</button><button type="button" class="na-ghost" data-biz="nogroup"${biz.busy ? " disabled" : ""}>No, gracias</button></div></div>`;
+  }
+  function bizPeople(group, rows) {
+    return `<div class="bz-share">${rows.map((row) => {
+      const agents = row.joined ? row.agents.length ? `Trae a ${bizAnd(row.agents.map(bizShort))}` : "Sin agentes" : "Todav\xEDa no acept\xF3";
+      const out = group.own && group.state === "active" && row.id !== group.you ? `<button type="button" class="me-link" data-out="${esc(row.id)}">Sacar</button>` : "";
+      return `<div class="bz-person">${bizFace(row.name, 34)}<span class="kit-words"><strong>${esc(row.name)}${row.id === group.you ? " (vos)" : ""}</strong><small class="bz-brought">${row.agents.map((agent) => bizBot(agent, 22, bizLookIn(group, row.id, agent))).join("")}<span>${esc(agents)}</span></small></span>${out}</div>`;
+    }).join("")}</div>`;
+  }
+  function bizInfo(group) {
+    const free = group.own ? bizFree().filter((row) => !group.partners.includes(row.id)) : [];
+    const pick = bizPick();
+    return `<div class="kit-list bz-one">${bizNote()}
+      <section class="bz-part"><h2>Qui\xE9nes est\xE1n</h2>${bizPeople(group, group.members)}${group.own ? "" : `<p class="hm-muted">El grupo es de ${esc(group.host)}: los mensajes pasan por su Hermes.</p>`}</section>
+      ${group.state === "active" ? `<section class="bz-part"><h2>Tus agentes en el grupo</h2>${bizAgents(group.mine, "groupagent")}</section>` : ""}
+      ${free.length && group.state === "active" ? `<section class="bz-part"><h2>Sumar socios</h2>${bizPartnerPicks(free, pick.partners)}<div class="bz-acts"><button type="button" class="na-ghost" data-biz="addgroup"${pick.partners.length && !biz.busy ? "" : " disabled"}>Invitar al grupo</button></div></section>` : ""}</div>`;
+  }
+  function bizGroupLog(group) {
+    if (!biz.messages) return '<p class="hv-wait">Cargando\u2026</p>';
+    if (!biz.messages.length) return `<p class="bz-hint">${esc(group.labels.length ? "Lo que escribas lo leen todos. Para preguntarle a un agente, nombralo con @." : "Lo que escribas lo leen todos. Todav\xEDa nadie trajo agentes.")}</p>`;
+    const place2 = { active: group.state === "active", paused: group.paused, whom: "el grupo", blind: "El grupo todav\xEDa no ve nada de esto.", names: bizKnown(null, group) };
+    let day = "";
+    const rows = biz.messages.map((row) => {
+      const [head, next] = bizDay(row.at, day);
+      day = next;
+      const label2 = (ask) => group.labels.find((one) => one.m === ask.m && one.a === ask.a)?.label || bizShort(ask.a);
+      const asks = row.asks.filter((ask) => !ask.answered && ask.m !== group.you).map((ask) => `${label2(ask)} ${ask.s === "permission" ? "espera permiso" : ask.s === "declined" ? "no va a contestar" : "lo est\xE1 viendo"}`);
+      const late = row.late.length ? `Falta que le llegue a ${bizAnd(row.late)}` : "";
+      const meta = [new Date(row.at).toLocaleTimeString("es", { hour: "numeric", minute: "2-digit" }), row.helped ? "Con ayuda de Claude" : "", row.state === "sending" ? "Enviando\u2026" : "", late, ...asks].filter(Boolean).join(" \xB7 ");
+      const who = row.agent ? `${bizShort(row.agent)} \xB7 ${row.mine ? "tu agente" : `agente de ${row.author}`}` : row.mine ? "" : row.author;
+      const face = row.mine ? "" : `<span class="ava">${row.agent ? bizBot(row.agent, 28, bizLookIn(group, row.member, row.agent)) : bizFace(row.author, 28)}</span>`;
+      const failed = row.mine && row.state === "failed" ? bizFailed(row, place2.active) : "";
+      return `${head}<div class="grp${row.mine ? " mine" : ""}">${face}<div class="stack">${who ? `<span class="who-name${row.mine ? " bz-mine" : ""}">${row.mine ? bizBot(row.agent, 20) : ""}${esc(who)}</span>` : ""}${bizBubble(row, place2.names)}<span class="meta">${esc(meta)}</span></div></div>${failed}${row.own.map((ask) => bizAsk(place2, ask, ask.agent)).join("")}`;
+    }).join("");
+    return `<div class="log hv-log">${rows}</div>`;
+  }
+  function bizCalls(partner, group) {
+    const { agents, people } = bizNames(partner, group);
+    if (!agents.length && !people.length) return "";
+    const one = ([name, face], quiet) => `<button type="button" data-call="${esc(name)}"${quiet ? " data-quiet hidden" : ""}>${face}<span>@${esc(name)}</span></button>`;
+    return `<div class="bz-calls" role="group" aria-label="Nombrar a alguien">${agents.map((row) => one(row, !group)).join("")}${people.map((row) => one(row, true)).join("")}</div>`;
+  }
+  function bizFoot(partner, group, place2, whom, hint) {
+    const draft = biz.texts[place2] || "";
+    const files = biz.files[place2] || [];
+    const tray = files.length ? `<div class="file-tray">${files.map((item, index) => `<span class="file-chip">${item.preview ? `<img src="${esc(item.preview)}" alt="" />` : '<i aria-hidden="true">\u25A4</i>'}<span class="file-name">${esc(item.name)}</span><span class="file-size">${esc(bridge()?.files.size(item.blob.size) || "")}</span><button type="button" data-unfile="${index}" aria-label="Quitar ${esc(item.name)}">\xD7</button></span>`).join("")}</div>` : "";
+    return `<footer class="hv-foot hv-compose">${bizCalls(partner, group)}${tray}<div class="hv-field bz-field"><button type="button" class="bz-clip" data-biz="clip" aria-label="Adjuntar fotos, videos o archivos"${biz.busy ? " disabled" : ""}>${ICON.clip}</button><div class="bz-say"><div class="bz-ink" aria-hidden="true"></div><textarea id="bz-say" rows="1" maxlength="4000" aria-label="Mensaje para ${esc(whom)}" placeholder="${esc(hint)}">${esc(draft)}</textarea></div><button type="button" class="ns-send" data-biz="send" aria-label="Enviar"${(draft.trim() || files.length) && !biz.busy ? "" : " disabled"}>${ICON.send}</button></div></footer>`;
+  }
+  async function bizTake(place2, chosen) {
+    var _a;
+    const kit2 = bridge().files;
+    biz.note = "";
+    for (const file of chosen) {
+      try {
+        const list2 = (_a = biz.files)[place2] || (_a[place2] = []);
+        if (list2.length >= kit2.max) throw new Error(`Van hasta ${kit2.max} archivos por mensaje.`);
+        const ready = await kit2.prepare(file);
+        list2.push({ ...ready, preview: ready.image ? URL.createObjectURL(ready.blob) : "" });
+      } catch (error) {
+        biz.note = error.message;
+      }
+    }
+    paintBiz();
+  }
+  function bizGroupMenu(anchor, group) {
+    const leave = group.own ? { text: "Cerrar el grupo", danger: true, act: () => bizSure(anchor, `\xBFCerrar \xAB${group.name}\xBB?`, "Se cierra para todos. Lo hablado queda en cada Hermes.", "Cerrar el grupo", () => bizDo("/group/leave", { group: group.id })) } : { text: "Salir del grupo", danger: true, act: () => bizSure(anchor, `\xBFSalir de \xAB${group.name}\xBB?`, "Dej\xE1s de recibir lo que se escriba.", "Salir del grupo", () => bizDo("/group/leave", { group: group.id })) };
+    const erase = { text: "Borrar la conversaci\xF3n", danger: true, act: () => bizSure(anchor, `\xBFBorrar lo hablado en \xAB${group.name}\xBB?`, "Se borra de tu Hermes y no se puede recuperar.", "Borrar", () => bizDo("/group/forget", { group: group.id })) };
+    openMenu(anchor, [{ text: "Qui\xE9nes est\xE1n y agentes", act: () => bizOpen(group.id, "info") }, group.state === "gone" ? erase : leave]);
+  }
+  function bizTyping(say) {
+    const before = say.value.slice(0, say.selectionStart);
+    const found = /(^|[^\p{L}\p{N}])@([\p{L}\p{N}]*(?: [\p{L}\p{N}]+)*)$/u.exec(before);
+    return found ? { at: before.length - found[2].length - 1, word: plain(found[2]) } : null;
+  }
+  function bindGroup(group) {
+    const on = (selector, act) => bizScreen.querySelectorAll(selector).forEach((el) => el.addEventListener("click", () => act(el)));
+    const flip = (rows, one) => rows.includes(one) ? rows.filter((row) => row !== one) : [...rows, one];
+    on("[data-group]", (el) => bizOpen(el.dataset.group));
+    on("[data-pickpartner]", (el) => {
+      const pick = bizPick();
+      pick.partners = flip(pick.partners, el.dataset.pickpartner);
+      paintBiz();
+    });
+    on("[data-pickagent]", (el) => {
+      const pick = bizPick();
+      pick.agents = flip(pick.agents, el.dataset.pickagent);
+      paintBiz();
+    });
+    on("[data-groupagent]", (el) => bizDo("/group/join", { group: group.id, agents: flip(group.mine, el.dataset.groupagent) }));
+    on("[data-out]", (el) => {
+      const member = group.members.find((row) => row.id === el.dataset.out);
+      bizSure(el, `\xBFSacar a ${member.name}?`, "Deja de recibir lo que se escriba, con sus agentes.", "Sacar", () => bizDo("/group/remove", { group: group.id, member: member.id }));
+    });
+    on("[data-call]", (el) => {
+      const say = bizScreen.querySelector("#bz-say");
+      const upTo = bizTyping(say);
+      const head = upTo === null ? say.value.replace(/\s+$/u, "") : say.value.slice(0, upTo.at);
+      const tail = upTo === null ? "" : say.value.slice(say.selectionStart);
+      const start = `${head}${head && !/\s$/u.test(head) ? " " : ""}@${el.dataset.call} `;
+      say.value = start + tail.replace(/^\s+/u, "");
+      say.focus();
+      say.setSelectionRange(start.length, start.length);
+      say.dispatchEvent(new Event("input"));
+    });
+    const name = bizScreen.querySelector("#bz-gname");
+    name?.addEventListener("input", () => {
+      bizPick().name = name.value;
+      bizScreen.querySelector('[data-biz="makegroup"]').disabled = !name.value.trim() || !biz.pick.partners.length;
+    });
+  }
+  const bizGroupActs = {
+    newgroup: () => bizOpen(null, "new"),
+    makegroup: async () => {
+      const done = await bizDo("/group/new", bizPick(), "makegroup");
+      if (done) bizOpen(done.group);
+    },
+    joingroup: async () => {
+      if (await bizDo("/group/join", { group: biz.group, agents: bizPick().agents }, "joingroup")) bizOpen(biz.group);
+    },
+    nogroup: async () => {
+      if (await bizDo("/group/leave", { group: biz.group })) {
+        await bizDo("/group/forget", { group: biz.group });
+        bizOpen(null);
+      }
+    },
+    addgroup: async () => {
+      if (await bizDo("/group/add", { group: biz.group, partners: bizPick().partners })) {
+        biz.pick = null;
+        paintBiz();
+      }
+    }
+  };
+  function paintBiz() {
+    if (document.body.dataset.view !== "business") return;
+    const partner = bizPartner();
+    const about = partner && biz.chat ? bizChat(partner, biz.chat) : null;
+    const group = biz.view ? bizGroup() : null;
+    const place2 = `${biz.group || biz.partner || ""}|${biz.page || biz.chat || ""}`;
+    const same = biz.painted === place2;
+    const old = bizScreen.querySelector(".hv-body");
+    const atEnd = !old || old.scrollHeight - old.scrollTop - old.clientHeight < 120;
+    const count = biz.messages?.length || 0;
+    let body;
+    let foot = "";
+    let head;
+    if (biz.page === "new" && biz.view) {
+      head = bizHead("Grupo nuevo", "Tus socios y los agentes de cada uno");
+      body = bizNewGroup();
+    } else if (group) {
+      const others = group.members.filter((row) => row.id !== group.you && row.joined).map((row) => row.name);
+      head = bizHead(group.name, group.state === "gone" ? "Cerrado" : group.state === "invited" ? `Invitaci\xF3n de ${group.host}` : others.length ? `Vos, ${bizAnd(others)}` : "Esperando que entren tus socios", group.state !== "invited" && !biz.page);
+      if (group.state === "invited") body = bizInvited(group);
+      else if (biz.page === "info") body = bizInfo(group);
+      else {
+        body = `${bizGroupLog(group)}${bizNote()}`;
+        foot = group.state === "active" && !group.paused ? bizFoot(null, group, place2, "el grupo", "Escribile al grupo\u2026") : `<footer class="hv-foot"><p class="hm-muted">${esc(group.state === "gone" ? "Ya no est\xE1s en este grupo." : `Ten\xE9s en pausa a ${group.host}, que tiene el grupo.`)}</p></footer>`;
+      }
+    } else if (!partner) {
+      head = bizHead("Chat Business", "Tus socios y sus agentes");
+      body = biz.view ? bizHome(biz.view) : biz.note ? bizNote() : '<p class="hv-wait">Cargando\u2026</p>';
+    } else if (!about) {
+      head = bizHead(partner.name, partner.state === "gone" ? "Desconectado" : partner.paused ? "En pausa" : `Conectado \xB7 ${partner.host}`, true);
+      body = bizPartnerHTML(biz.view, partner);
+    } else {
+      const can = partner.state === "active" && !partner.paused && partner.chats.find((row) => row.chat === biz.chat)?.open;
+      head = bizHead(about.title, about.under);
+      body = `${bizLog(partner, about)}${bizNote()}`;
+      foot = about.kind === "mio" ? "" : can ? bizFoot(partner, null, place2, about.title, about.kind === "suyo" ? `Preguntale a ${about.title}\u2026` : `Escribile a ${partner.name}\u2026`) : `<footer class="hv-foot"><p class="hm-muted">${esc(partner.state === "gone" ? "Ya no est\xE1n conectados." : partner.paused ? `Ten\xE9s en pausa a ${partner.name}.` : `${partner.name} ya no comparte este agente.`)}</p></footer>`;
+    }
+    const html = `<div class="hv">${head}<div class="hv-body">${body}</div>${foot}</div>`;
+    if (same && html === biz.key) return;
+    const live = document.activeElement;
+    const typing = live && bizScreen.contains(live) && live.id && "selectionStart" in live ? { id: live.id, from: live.selectionStart, to: live.selectionEnd } : null;
+    const top = old?.scrollTop || 0;
+    const media = new Map(same ? [...bizScreen.querySelectorAll(".hv-body .shot img, .hv-body .clip")].map((el) => [el.getAttribute("src"), el]) : []);
+    repaint(bizScreen, html, same);
+    if (media.size) {
+      bizScreen.querySelectorAll(".hv-body .shot img, .hv-body .clip").forEach((el) => {
+        const before = media.get(el.getAttribute("src"));
+        if (!before) return;
+        media.delete(el.getAttribute("src"));
+        el.replaceWith(before);
+      });
+      bizScreen.querySelector(".hv-body").scrollTop = top;
+    }
+    biz.key = html;
+    biz.painted = place2;
+    const field = typing && document.getElementById(typing.id);
+    if (field) {
+      field.focus({ preventScroll: true });
+      try {
+        field.setSelectionRange(typing.from, typing.to);
+      } catch {
+      }
+    }
+    const now = bizScreen.querySelector(".hv-body");
+    const talking = about || group && !biz.page;
+    if (talking && biz.messages && (biz.shown !== place2 || atEnd && count !== biz.count)) {
+      now.scrollTop = now.scrollHeight;
+      let stay = true;
+      ["wheel", "touchmove", "pointerdown"].forEach((name) => now.addEventListener(name, () => {
+        stay = false;
+      }, { passive: true, once: true }));
+      now.querySelectorAll(".shot img, .clip").forEach((el) => el.addEventListener(el.matches("img") ? "load" : "loadedmetadata", () => {
+        if (stay) now.scrollTop = now.scrollHeight;
+      }, { once: true }));
+    }
+    if (!talking) biz.shown = "";
+    else if (biz.messages) biz.shown = place2;
+    biz.count = count;
+    bindBiz(partner, place2, group);
+    bindGroup(group);
+  }
+  function bizSure(anchor, ask, note, yes, act) {
+    openMenu(anchor, [{ ask, note }, { text: yes, danger: true, act }, { text: "Cancelar", act() {
+    } }]);
+  }
+  function bizMenu(anchor, partner) {
+    if (partner.state === "gone") {
+      openMenu(anchor, [{ text: "Borrar la conversaci\xF3n", danger: true, act: () => bizSure(anchor, `\xBFBorrar lo hablado con ${partner.name}?`, "Se borra de tu Hermes y no se puede recuperar.", "Borrar", () => bizDo("/forget", { partner: partner.id })) }]);
+      return;
+    }
+    openMenu(anchor, [
+      partner.paused ? { text: "Reanudar", act: () => bizDo("/pause", { partner: partner.id, paused: false }) } : { text: "Poner en pausa", note: "No entra ni sale nada hasta que lo reanudes", act: () => bizDo("/pause", { partner: partner.id, paused: true }) },
+      { text: "Desconectar", danger: true, act: () => bizSure(anchor, `\xBFDesconectar a ${partner.name}?`, "Se corta de los dos lados. Para volver hace falta otra invitaci\xF3n.", "Desconectar", () => bizDo("/disconnect", { partner: partner.id })) }
+    ]);
+  }
+  async function bizSend(place2) {
+    var _a;
+    const text = (biz.texts[place2] || "").trim();
+    const files = biz.files[place2] || [];
+    if (!text && !files.length || biz.busy) return;
+    const { partner, group } = biz;
+    let { chat } = biz;
+    const named = !group && chat === "persona" ? bizPieces(text, bizPartner().theirs.map(bizShort)).find((piece) => piece[1]) : null;
+    if (named) chat = `suyo:${bizPartner().theirs.find((name) => plain(bizShort(name)) === plain(named[0].slice(1)))}`;
+    biz.texts[place2] = "";
+    biz.files[place2] = [];
+    biz.note = "";
+    if (named) Object.assign(biz, { chat, messages: null });
+    biz.messages = [...biz.messages || [], { id: "nuevo", mine: true, author: owner(), agent: null, asks: [], own: [], late: [], text, files: files.map((item) => ({ name: item.name, mime: item.image ? "image/jpeg" : item.blob.type || "", url: item.preview || "#" })), state: "sending", at: (/* @__PURE__ */ new Date()).toISOString() }];
+    let done = null;
+    try {
+      if (files.length) {
+        biz.busy = "send";
+        paintBiz();
+        for (const item of files) item.id || (item.id = await bridge().files.upload(item));
+        biz.busy = "";
+      }
+      const ids = files.map((item) => item.id);
+      done = group ? await bizDo("/group/send", { group, text, files: ids }, "send") : await bizDo("/send", { partner, chat, text, files: ids }, "send");
+    } catch (error) {
+      biz.busy = "";
+      biz.note = error.message;
+      biz.messages = (biz.messages || []).filter((row) => row.id !== "nuevo");
+    }
+    if (done) {
+      files.forEach((item) => item.preview && URL.revokeObjectURL(item.preview));
+      return;
+    }
+    const back = named ? `${partner}|${chat}` : place2;
+    (_a = biz.texts)[back] || (_a[back] = text);
+    if (!biz.files[back]?.length) biz.files[back] = files;
+    paintBiz();
+  }
+  function bindBiz(partner, place2, group) {
+    const path = (name) => group ? `/group${name}` : name;
+    const at = group ? { group: group.id } : { partner: partner?.id };
+    const on = (selector, act) => bizScreen.querySelectorAll(selector).forEach((el) => el.addEventListener("click", () => act(el)));
+    on(".hv-back", () => {
+      if (biz.group && biz.page) bizOpen(biz.group);
+      else if (biz.group || biz.page) bizOpen(null);
+      else if (biz.chat) bizGo(biz.partner, null);
+      else if (biz.partner) bizGo(null, null);
+      else {
+        bridge()?.showStage();
+        paintSide();
+      }
+    });
+    on(".hv-titles", () => bizScreen.querySelector(".hv-body").scrollTo({ top: 0, behavior: "smooth" }));
+    on(".bz-more", (el) => group ? bizGroupMenu(el, group) : bizMenu(el, partner));
+    on("[data-partner]", (el) => bizGo(el.dataset.partner, null));
+    on("[data-chat]", (el) => bizGo(biz.partner, el.dataset.chat));
+    on("[data-cancel]", (el) => bizDo("/invite/cancel", { id: el.dataset.cancel }));
+    on("[data-retry]", (el) => bizDo(path("/retry"), { ...at, id: el.dataset.retry }));
+    on("[data-share]", (el) => {
+      const name = el.dataset.share;
+      bizDo("/share", { partner: partner.id, agents: partner.mine.includes(name) ? partner.mine.filter((row) => row !== name) : [...partner.mine, name] });
+    });
+    on("[data-edit]", (el) => {
+      biz.editing[el.dataset.edit] = true;
+      paintBiz();
+      document.getElementById(`bz-${el.dataset.edit}`)?.focus();
+    });
+    on("[data-unedit]", (el) => {
+      delete biz.editing[el.dataset.unedit];
+      delete biz.texts[el.dataset.unedit];
+      paintBiz();
+    });
+    on("[data-approve]", async (el) => {
+      const id = el.dataset.approve;
+      const row = (group ? biz.messages.flatMap((message) => message.own) : biz.messages).find((message) => message.id === id);
+      const done = await bizDo(path("/approve"), { ...at, id, text: biz.texts[id] ?? row?.draft ?? "", files: bizBrings(row || {}).map((file) => file.id) }, `ok${id}`);
+      if (done) {
+        delete biz.drop[id];
+        delete biz.editing[id];
+        delete biz.texts[id];
+      }
+    });
+    on("[data-leave]", (el) => {
+      var _a;
+      const [id, file] = el.dataset.leave.split("|");
+      ((_a = biz.drop)[id] || (_a[id] = [])).push(file);
+      paintBiz();
+    });
+    on("[data-unfile]", (el) => {
+      const [gone] = biz.files[place2].splice(Number(el.dataset.unfile), 1);
+      if (gone?.preview) URL.revokeObjectURL(gone.preview);
+      paintBiz();
+    });
+    on("[data-decline]", (el) => bizSure(el, "\xBFNo contestarle?", `${group ? "El grupo" : partner.name} ve solo que preferiste no contestar.`, "No contestar", () => bizDo(path("/decline"), { ...at, id: el.dataset.decline })));
+    const go = {
+      ...bizGroupActs,
+      invite: async () => {
+        const made = await bizDo("/invite", {}, "invite");
+        if (made) {
+          Object.assign(biz, { link: made.link, linkId: made.id, copied: false });
+          paintBiz();
+        }
+      },
+      copy: async () => {
+        biz.copied = await copyText(biz.link);
+        biz.note = biz.copied ? "" : "No se pudo copiar: manten\xE9 apretado el enlace y copialo.";
+        paintBiz();
+      },
+      join: () => {
+        Object.assign(biz, { join: true, link: null, note: "" });
+        paintBiz();
+        document.getElementById("bz-join")?.focus();
+      },
+      nojoin: () => {
+        Object.assign(biz, { join: false, joinText: "", note: "" });
+        paintBiz();
+      },
+      accept: async () => {
+        const done = await bizDo("/accept", { link: biz.joinText.trim() }, "accept");
+        if (done) {
+          biz.joinText = "";
+          bizGo(done.partner, null);
+        }
+      },
+      resume: () => bizDo("/pause", { partner: partner.id, paused: false }),
+      send: () => bizSend(place2),
+      clip: () => {
+        const chooser = document.createElement("input");
+        chooser.type = "file";
+        chooser.multiple = true;
+        chooser.addEventListener("change", () => bizTake(place2, [...chooser.files]));
+        chooser.click();
+      }
+    };
+    on("[data-biz]", (el) => go[el.dataset.biz]());
+    const join = bizScreen.querySelector("#bz-join");
+    join?.addEventListener("input", () => {
+      biz.joinText = join.value;
+      bizScreen.querySelector('[data-biz="accept"]').disabled = !join.value.trim();
+    });
+    join?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && join.value.trim()) go.accept();
+    });
+    bizScreen.querySelectorAll("[data-text]").forEach((area) => area.addEventListener("input", () => {
+      biz.texts[area.dataset.text] = area.value;
+      bizScreen.querySelector(`[data-approve="${area.dataset.text}"]`).disabled = !area.value.trim() && !area.closest(".bz-draft").querySelector(".bz-brings");
+    }));
+    const say = bizScreen.querySelector("#bz-say");
+    if (!say) return;
+    const grow = () => {
+      say.style.height = "auto";
+      say.style.height = `${Math.min(say.scrollHeight, 160)}px`;
+    };
+    const ink = bizScreen.querySelector(".bz-ink");
+    const known = bizKnown(group ? null : partner, group);
+    const first = biz.glow.place !== place2;
+    if (first) biz.glow = { place: place2, at: {} };
+    const color = (fresh = false) => {
+      const times = {};
+      const lit = {};
+      const now = performance.now();
+      ink.innerHTML = `${bizPieces(say.value, known).map(([text, at2]) => {
+        if (!at2) return esc(text);
+        const key = plain(text);
+        times[key] = (times[key] || 0) + 1;
+        const id = `${key}${times[key]}`;
+        lit[id] = biz.glow.at[id] ?? (fresh ? -Infinity : now);
+        const gone = now - lit[id];
+        return gone < 3100 ? `<span class="bz-at bz-frost" style="animation-delay:-${Math.round(gone)}ms">${esc(text)}${bizFrost(text.length, gone)}</span>` : `<span class="bz-at">${esc(text)}</span>`;
+      }).join("")}\u200B`;
+      biz.glow.at = lit;
+      ink.scrollTop = say.scrollTop;
+    };
+    const calls = [...bizScreen.querySelectorAll("[data-call]")];
+    const suggest = () => {
+      const typed = document.activeElement === say ? bizTyping(say) : null;
+      const fits = typed ? calls.filter((el) => plain(el.dataset.call).startsWith(typed.word) && plain(el.dataset.call) !== typed.word) : [];
+      calls.forEach((el) => {
+        el.hidden = typed && (fits.length || !typed.word) ? !fits.includes(el) : "quiet" in el.dataset;
+      });
+      return fits;
+    };
+    grow();
+    color(first);
+    suggest();
+    say.addEventListener("input", () => {
+      biz.texts[place2] = say.value;
+      grow();
+      color();
+      suggest();
+      bizScreen.querySelector('[data-biz="send"]').disabled = !(say.value.trim() || biz.files[place2]?.length) || Boolean(biz.busy);
+    });
+    say.addEventListener("scroll", () => {
+      ink.scrollTop = say.scrollTop;
+    });
+    ["keyup", "click", "focus"].forEach((name) => say.addEventListener(name, suggest));
+    say.addEventListener("paste", (event) => {
+      if (!event.clipboardData?.files.length) return;
+      event.preventDefault();
+      bizTake(place2, [...event.clipboardData.files]);
+    });
+    say.addEventListener("keydown", (event) => {
+      const [first2] = event.key === "Tab" && !event.shiftKey && bizTyping(say)?.word ? suggest() : [];
+      if (!first2) return;
+      event.preventDefault();
+      first2.click();
+    });
+    say.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.shiftKey || event.isComposing || !document.body.classList.contains("desktop")) return;
+      event.preventDefault();
+      bizSend(place2);
+    });
+  }
   async function lookForNews() {
     try {
       const news = await api("/api/kit/version");
@@ -3633,10 +4354,14 @@ ${task.context}` : "";
     const meetings = (snapshot?.meetings || []).map((row) => `${row.id}:${row.status}`).join(",");
     const talk = (snapshot?.session_activity || []).map((row) => `${row.task_id}:${row.last_id}`).join(",");
     if (shelf.ids && shelf.ids.join() === (snapshot?.archived || []).join()) shelf.ids = null;
-    const key = `${tasks.length}|${tasks.map((task) => `${task.id}:${task.status}:${task.updated_at}`).join(",")}|${meetings}|${(snapshot?.archived || []).join()}|${talk}|${bridge()?.unread() || 0}|${document.body.dataset.view}`;
+    const key = `${tasks.length}|${tasks.map((task) => `${task.id}:${task.status}:${task.updated_at}`).join(",")}|${meetings}|${(snapshot?.archived || []).join()}|${talk}|${bridge()?.unread() || 0}|${snapshot?.business?.waiting || 0}|${document.body.dataset.view}`;
     if (key !== paintedKey) {
       paintedKey = key;
       if (!list.querySelector(".hs-new, .hs-rename")) paintSide();
+    }
+    if (snapshot?.business && snapshot.business.at !== biz.at) {
+      biz.at = snapshot.business.at;
+      if (document.body.dataset.view === "business" && !biz.busy) pullBiz();
     }
     if (state.current) {
       const task = tasks.find((row) => row.id === state.current);
@@ -3667,6 +4392,7 @@ ${task.context}` : "";
       if (meet.mode === "open" || meet.mode === "new" && document.activeElement?.id !== "hm-topic") keepMeet(paintMeeting);
       if (document.body.dataset.view === "new-agent" && (na.done || !naScreen.contains(document.activeElement))) paintNewAgent();
       if (document.body.dataset.view === "kit") paintKit();
+      paintBiz();
     },
     openCard,
     openPulse,
@@ -3676,6 +4402,7 @@ ${task.context}` : "";
     newSession,
     newAgent,
     openKit,
+    openBusiness,
     openMe,
     bindReplies,
     replyIcon: ICON.reply,

@@ -58,26 +58,29 @@ ${row.evidence}`).forEach((file) => files.add(file)));
     }
     await tx.run("DELETE FROM threads WHERE place = ?", [meeting ? `meeting:${id}` : `task:${id}`]);
     if (meeting) await tx.run("DELETE FROM meetings WHERE id = ?", [id]);
-    const gone = [];
-    for (const file of files) {
-      const row = await tx.one("SELECT blob_url, message_id FROM chat_attachments WHERE id = ?", [file]);
-      if (!row) continue;
-      if (await stillNamed(tx, file, Number(row.message_id))) {
-        await tx.run("UPDATE chat_attachments SET message_id = ? WHERE id = ? AND message_id NOT IN (SELECT id FROM chat_messages)", [KEPT, file]);
-        continue;
-      }
-      await tx.run("DELETE FROM chat_attachments WHERE id = ?", [file]);
-      if (row.blob_url && !await tx.one("SELECT id FROM chat_attachments WHERE blob_url = ?", [row.blob_url])) gone.push(row.blob_url);
-    }
-    return gone;
+    return removeUnused(tx, files);
   });
   await dropBlobs(blobs);
+}
+async function removeUnused(tx, files) {
+  const gone = [];
+  for (const file of files) {
+    const row = await tx.one("SELECT blob_url, message_id FROM chat_attachments WHERE id = ?", [file]);
+    if (!row) continue;
+    if (await stillNamed(tx, file, Number(row.message_id))) {
+      await tx.run("UPDATE chat_attachments SET message_id = ? WHERE id = ? AND message_id NOT IN (SELECT id FROM chat_messages)", [KEPT, file]);
+      continue;
+    }
+    await tx.run("DELETE FROM chat_attachments WHERE id = ?", [file]);
+    if (row.blob_url && !await tx.one("SELECT id FROM chat_attachments WHERE blob_url = ?", [row.blob_url])) gone.push(row.blob_url);
+  }
+  return gone;
 }
 async function stillNamed(tx, file, messageId) {
   if (await tx.one("SELECT id FROM chat_messages WHERE id = ?", [messageId])) return true;
   const like = `%${file}%`;
   return Boolean(
-    await tx.one("SELECT id FROM tasks WHERE context LIKE ? OR objective LIKE ?", [like, like]) ?? await tx.one("SELECT id FROM updates WHERE message LIKE ? OR evidence LIKE ?", [like, like]) ?? await tx.one("SELECT id FROM chat_messages WHERE body LIKE ?", [like]) ?? await tx.one("SELECT id FROM memories WHERE body LIKE ?", [like]) ?? await tx.one("SELECT id FROM meetings WHERE files LIKE ?", [like])
+    await tx.one("SELECT id FROM tasks WHERE context LIKE ? OR objective LIKE ?", [like, like]) ?? await tx.one("SELECT id FROM updates WHERE message LIKE ? OR evidence LIKE ?", [like, like]) ?? await tx.one("SELECT id FROM chat_messages WHERE body LIKE ?", [like]) ?? await tx.one("SELECT id FROM memories WHERE body LIKE ?", [like]) ?? await tx.one("SELECT id FROM meetings WHERE files LIKE ?", [like]) ?? await tx.one("SELECT mid FROM biz_messages WHERE files LIKE ? OR draft_files LIKE ?", [like, like]) ?? await tx.one("SELECT rid FROM biz_files WHERE file_id = ? AND (used = 0 OR look = 1)", [file])
   );
 }
 async function dropBlobs(urls) {
@@ -91,6 +94,9 @@ async function dropBlobs(urls) {
   }
 }
 export {
+  KEPT,
+  dropBlobs,
   listArchived,
+  removeUnused,
   shelve
 };

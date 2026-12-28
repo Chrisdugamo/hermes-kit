@@ -36,12 +36,16 @@ import { notifyAll, rememberHome, vapidKeys } from "./push.js";
 import { createMcpServer } from "./server.js";
 import { agentOptions, createAgent, removeAgent } from "./agents.js";
 import { requestRoutineChange } from "./routines.js";
-import { askPage, backPage, PAGE_HEADERS, stopPage } from "./permiso-pagina.js";
+import { askPage, backPage, invitePage, PAGE_HEADERS, stopPage } from "./permiso-pagina.js";
 import { challenge, decide, DOOR, keyOpens, metadata, readAsk, register, RESOURCE, ticket, ticketFits, trade } from "./permiso.js";
 import { kitConnection, kitDoor, kitDoorOpens, kitIdentity, kitRoute, kitSeen, kitUploads, kitView, nameOwner, openConnection, pasteTeam, platformLabel, readPicture, registerIntroduce, setPicture } from "./kit.js";
 import { newsFor } from "./news.js";
+import { acceptInvite, approve, businessChat, businessView, cancelInvite, decline, disconnect, forget, invite, inviteWorks, markSeen, pause, receive, retryMessage, sendMessage, share, welcome } from "./business.js";
+import { PARTNER_FILE_MAX, receiveFile } from "./business-files.js";
+import { addToGroup, approveInGroup, createGroup, declineInGroup, forgetGroup, groupChat, joinGroup, leaveGroup, removeFromGroup, retryInGroup, sayInGroup, syncGroup } from "./business-groups.js";
+import { ACCEPT, DELIVERY, FILE_DELIVERY } from "./business-link.js";
 import { addLine, answerHead, askReview, editLine, isHead, ownerDocument, removeLine } from "./retrato.js";
-import { loadOwner, ownerSet, perfil, personalize } from "./perfil.js";
+import { loadOwner, ownerName, ownerSet, perfil, personalize } from "./perfil.js";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC_DIR = join(ROOT, "public");
 const AVATAR_DIR = join(ROOT, "src", "dashboard");
@@ -186,11 +190,15 @@ async function handleRequest(req, res, store, token, clients) {
     return;
   }
   await loadOwner(store.sql);
+  if (url.pathname.startsWith("/socio/")) {
+    await servePartner(req, res, url, store);
+    return;
+  }
   if (req.method === "GET" && url.pathname === "/dashboard") {
     await serveDashboard(req, res, url, store, token);
     return;
   }
-  if (url.pathname === "/api/board" || url.pathname === "/events" || url.pathname === "/api/bots" || url.pathname === "/api/bots/sync" || url.pathname === "/api/chat" || url.pathname === "/api/chat/upload" || url.pathname.startsWith("/api/chat/files/") || url.pathname === "/api/push/vapid" || url.pathname === "/api/push/subscribe" || url.pathname === "/api/push/status" || url.pathname === "/api/push/test" || url.pathname.startsWith("/api/faceid/") || url.pathname === "/api/folders" || url.pathname.startsWith("/api/folders/") || url.pathname === "/api/shelf" || url.pathname === "/api/nudge" || url.pathname.startsWith("/api/tasks/") || url.pathname === "/api/agents" || url.pathname === "/api/agents/options" || url.pathname === "/api/agents/remove" || url.pathname === "/api/agents/routine" || url.pathname === "/api/agents/card" || url.pathname === "/api/agents/arquetipo" || url.pathname === "/api/kit" || url.pathname.startsWith("/api/kit/") || url.pathname === "/api/retrato" || url.pathname.startsWith("/api/retrato/") || url.pathname === "/api/meetings" || url.pathname.startsWith("/api/meetings/") || url.pathname === "/api/sessions" || url.pathname.startsWith("/api/sessions/")) {
+  if (url.pathname === "/api/board" || url.pathname === "/events" || url.pathname === "/api/bots" || url.pathname === "/api/bots/sync" || url.pathname === "/api/chat" || url.pathname === "/api/chat/upload" || url.pathname.startsWith("/api/chat/files/") || url.pathname === "/api/push/vapid" || url.pathname === "/api/push/subscribe" || url.pathname === "/api/push/status" || url.pathname === "/api/push/test" || url.pathname.startsWith("/api/faceid/") || url.pathname === "/api/folders" || url.pathname.startsWith("/api/folders/") || url.pathname === "/api/shelf" || url.pathname === "/api/nudge" || url.pathname.startsWith("/api/tasks/") || url.pathname === "/api/agents" || url.pathname === "/api/agents/options" || url.pathname === "/api/agents/remove" || url.pathname === "/api/agents/routine" || url.pathname === "/api/agents/card" || url.pathname === "/api/agents/arquetipo" || url.pathname === "/api/kit" || url.pathname.startsWith("/api/kit/") || url.pathname === "/api/business" || url.pathname.startsWith("/api/business/") || url.pathname === "/api/retrato" || url.pathname.startsWith("/api/retrato/") || url.pathname === "/api/meetings" || url.pathname.startsWith("/api/meetings/") || url.pathname === "/api/sessions" || url.pathname.startsWith("/api/sessions/")) {
     if (!requestAuthorized(req, url, token)) {
       unauthorized(res);
       return;
@@ -215,6 +223,10 @@ async function handleRequest(req, res, store, token, clients) {
     }
     if (url.pathname === "/api/retrato" || url.pathname.startsWith("/api/retrato/")) {
       await serveRetrato(req, res, url, store, token);
+      return;
+    }
+    if (url.pathname === "/api/business" || url.pathname.startsWith("/api/business/")) {
+      await serveBusiness(req, res, url, store, token);
       return;
     }
     if (url.pathname === "/api/kit" || url.pathname.startsWith("/api/kit/")) {
@@ -421,6 +433,105 @@ async function handleRequest(req, res, store, token, clients) {
     return;
   }
   await serveMcp(req, res, createMcpServer(store, { head: await isHead(store, req.headers["x-hermes-cabeza"]) }));
+}
+async function servePartner(req, res, url, store) {
+  if (req.method === "POST" && (url.pathname === ACCEPT || url.pathname === DELIVERY)) {
+    let text;
+    try {
+      text = (await readRaw(req, 32e3)).toString("utf8");
+    } catch {
+      sendJson(res, 413, { ok: false, error: "body" });
+      return;
+    }
+    if (url.pathname === DELIVERY) {
+      const found2 = await receive(store, { link: req.headers["x-hermes-enlace"], stamp: req.headers["x-hermes-hora"], signature: req.headers["x-hermes-firma"] }, text);
+      sendJson(res, found2.status, found2.body);
+      return;
+    }
+    let said = null;
+    try {
+      said = JSON.parse(text);
+    } catch {
+      said = null;
+    }
+    const found = await welcome(store, said);
+    sendJson(res, found.status, found.body);
+    return;
+  }
+  if (req.method === "POST" && url.pathname === FILE_DELIVERY) {
+    const found = await receiveFile(store, { link: req.headers["x-hermes-enlace"], stamp: req.headers["x-hermes-hora"], signature: req.headers["x-hermes-firma"], about: req.headers["x-hermes-archivo"] }, () => readRaw(req, PARTNER_FILE_MAX));
+    req.resume();
+    sendJson(res, found.status, found.body);
+    return;
+  }
+  const code = /^\/socio\/([A-Za-z0-9_-]{32})\/?$/u.exec(url.pathname)?.[1];
+  if (req.method !== "GET" || !code) {
+    sendJson(res, 404, { error: "not_found" });
+    return;
+  }
+  const works = await inviteWorks(store.sql, code);
+  res.writeHead(works ? 200 : 404, { ...PAGE_HEADERS, "referrer-policy": "no-referrer", "x-robots-tag": "noindex" });
+  res.end(works ? invitePage(ownerName()) : stopPage("Esta invitaci\xF3n ya no sirve", "Se us\xF3 o venci\xF3. Pedile una nueva a tu socio."));
+}
+async function serveBusiness(req, res, url, store, token) {
+  if (!ownerBrowser(req, token)) {
+    sendJson(res, 403, { error: "owner_only", message: "Esto solo se abre desde tu navegador." });
+    return;
+  }
+  const rest = url.pathname.slice("/api/business".length);
+  if (req.method === "GET" && rest === "") {
+    await servePanelRead(res, () => businessView(store));
+    return;
+  }
+  if (req.method === "GET" && rest === "/chat") {
+    await servePanelRead(res, () => businessChat(store, url.searchParams.get("partner"), url.searchParams.get("chat")));
+    return;
+  }
+  if (req.method === "GET" && rest === "/group") {
+    await servePanelRead(res, () => groupChat(store, url.searchParams.get("group")));
+    return;
+  }
+  const origin = publicOrigin(req);
+  const acts = {
+    "/invite": () => invite(store, origin),
+    "/invite/cancel": (body2) => cancelInvite(store.sql, body2.id),
+    "/accept": (body2) => acceptInvite(store, body2.link, origin),
+    "/share": (body2) => share(store, body2),
+    "/pause": (body2) => pause(store, body2),
+    "/disconnect": (body2) => disconnect(store, body2),
+    "/forget": (body2) => forget(store, body2),
+    "/send": (body2) => sendMessage(store, body2),
+    "/retry": (body2) => retryMessage(store, body2),
+    "/approve": (body2) => approve(store, body2),
+    "/decline": (body2) => decline(store, body2),
+    "/seen": (body2) => markSeen(store.sql, body2),
+    "/group/new": (body2) => createGroup(store, body2),
+    "/group/add": (body2) => addToGroup(store, body2),
+    "/group/remove": (body2) => removeFromGroup(store, body2),
+    "/group/join": (body2) => joinGroup(store, body2),
+    "/group/leave": (body2) => leaveGroup(store, body2),
+    "/group/forget": (body2) => forgetGroup(store, body2),
+    "/group/send": (body2) => sayInGroup(store, body2),
+    "/group/retry": (body2) => retryInGroup(store, body2),
+    "/group/approve": (body2) => approveInGroup(store, body2),
+    "/group/decline": (body2) => declineInGroup(store, body2),
+    "/group/sync": (body2) => syncGroup(store, body2)
+  };
+  const act = req.method === "POST" ? acts[rest] : void 0;
+  if (!act) {
+    sendJson(res, 404, { error: "not_found" });
+    return;
+  }
+  if (!(req.headers["content-type"] ?? "").startsWith("application/json")) {
+    sendJson(res, 415, { error: "invalid_input", message: "No se pudo leer el pedido. Prob\xE1 de nuevo." });
+    return;
+  }
+  const body = await readBody(req, 32e3).catch(() => null);
+  if (!body || typeof body !== "object") {
+    sendJson(res, 400, { error: "invalid_input", message: "No se pudo leer el pedido. Prob\xE1 de nuevo." });
+    return;
+  }
+  await servePanelRead(res, async () => ({ ok: true, ...await act(body) }));
 }
 async function serveSignInDoor(req, res, url, store, token) {
   const origin = publicOrigin(req);

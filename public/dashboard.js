@@ -874,7 +874,6 @@ function pictureAvatar(src, size, asleep, mode, round) {
   return `<img class="${cls}" src="${src.replace(/"/g, "%22")}" width="${size}" height="${size}" alt="" aria-hidden="true" draggable="false">`;
 }
 function avatarFor(name, size, asleep, mode) {
-  const lib = window.talkAvatars;
   const key = shortWho(name).toLowerCase();
   if (botPictures[key]) return pictureAvatar(botPictures[key], size, asleep, mode, true);
   if (botKinds[key] === "gemini") return geminiAvatar(size, asleep, mode);
@@ -882,9 +881,12 @@ function avatarFor(name, size, asleep, mode) {
   if (botKinds[key] === "dot") return dotAvatar(size, asleep, mode);
   if (botKinds[key] === "codex") return codexAvatar(size, asleep, mode);
   if (botKinds[key] === "claude") return claudeAgentAvatar(size, asleep && mode !== "still");
-  const shape = botShapes[key];
-  if (!lib || !shape) return null;
-  const color = String(botTints[key] || "gray").toLowerCase();
+  return botShapes[key] ? shapeAvatar(botShapes[key], botTints[key], key, size, asleep, mode) : null;
+}
+function shapeAvatar(shape, tint, key, size, asleep, mode) {
+  const lib = window.talkAvatars;
+  if (!lib) return null;
+  const color = String(tint || "gray").toLowerCase();
   const ink = lib.COLOR_THEMES?.[color]?.dark || color;
   const state = mode === "still" ? "static" : asleep ? "sleeping" : "idle";
   const svg = lib.renderAvatar(shape, ink, size, { motion: false, state, className: mode === "float" && !asleep ? "ball-idle" : "" });
@@ -1931,6 +1933,8 @@ const update = { target: "", seen: 0 };
 function safeToReload() {
   const draft = document.querySelector(".chat-screen textarea.field");
   if (draft && draft.value.trim()) return false;
+  if ([...document.querySelectorAll(".business-screen textarea")].some((area) => area.value.trim())) return false;
+  if (document.querySelector(".business-screen .file-chip")) return false;
   if (picked.length > 0 || sending.busy) return false;
   if (document.querySelector("#push-dialog")?.open || document.querySelector("#faceid-dialog")?.open) return false;
   return !boardBusy();
@@ -2306,7 +2310,7 @@ faceButton?.addEventListener("click", async () => {
 });
 function placeStage() {
   const app = document.querySelector("#stage-app");
-  if (!app || ["chat", "session", "meeting", "new-session", "new-agent", "kit", "me"].includes(document.body.dataset.view)) return;
+  if (!app || ["chat", "session", "meeting", "new-session", "new-agent", "kit", "business", "me"].includes(document.body.dataset.view)) return;
   if (app.querySelector(".bubble")) placeBubble(app);
   else if (app.querySelector(".link")) drawLink(app);
 }
@@ -2323,6 +2327,8 @@ window.hermesBridge = {
     }
     return avatarFor(name, size, false, "still") || ball(size, normName(name) === "elon bot" ? "#f5f5f5" : inkOf(name), false);
   },
+  // A partner's agent, by the look that came with it: one of mine may have the same name.
+  look: (look, name, size) => look.picture ? pictureAvatar(look.picture, size, false, "still", true) : shapeAvatar(look.shape, look.color, `socio-${look.shape}-${look.color}-${shortWho(name).toLowerCase()}`, size, false, "still") || ball(size, tintHex(look.color) || inkOf(name), false),
   label: labelOf,
   expedienteSteps,
   ball: (size) => ball(size, "#f5f5f5", false),

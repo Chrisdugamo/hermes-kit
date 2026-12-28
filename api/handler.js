@@ -20,6 +20,9 @@ function boot() {
       });
       return { store, token: config.httpToken };
     })();
+    globalStore.talkAi.catch(() => {
+      globalStore.talkAi = void 0;
+    });
   }
   return globalStore.talkAi;
 }

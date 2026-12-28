@@ -7,7 +7,7 @@ const PAGE_HEADERS = {
 };
 const esc = (value) => value.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;").replace(/"/gu, "&quot;");
 const SPARK = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#4f8df7"/><stop offset="1" stop-color="#b08cf0"/></linearGradient></defs><path fill="url(#g)" d="M32 4c2.6 15.8 12.2 25.4 28 28-15.8 2.6-25.4 12.2-28 28-2.6-15.8-12.2-25.4-28-28C19.8 29.4 29.4 19.8 32 4z"/></svg>';
-function page(title, inner, head = "") {
+function page(title, inner, head = "", who = `${SPARK}<i></i><img src="/icons/hermes-192.png" alt="" />`) {
   return `<!doctype html>
 <html lang="es">
   <head>
@@ -40,7 +40,7 @@ function page(title, inner, head = "") {
     </style>
   </head>
   <body><main><div class="box">
-    <div class="who">${SPARK}<i></i><img src="/icons/hermes-192.png" alt="" /></div>
+    <div class="who">${who}</div>
     ${inner}
   </div></main></body>
 </html>`;
@@ -66,9 +66,24 @@ function backPage(url, yes) {
 function stopPage(title, text, door) {
   return page(title, `<h1>${esc(title)}</h1><p>${esc(text)}</p>${door ? `<a class="go" href="${esc(door.href)}" target="_blank" rel="noopener">${esc(door.label)}</a><a class="go quiet" href="">Ya est\xE1, seguir</a>` : ""}`);
 }
+function invitePage(owner) {
+  return page(
+    `${owner} te invit\xF3`,
+    `<h1>${esc(owner)} te invit\xF3 a Chat Business</h1>
+    <ul>
+      <li>Copi\xE1 la direcci\xF3n de esta p\xE1gina</li>
+      <li>Abr\xED tu Hermes y entr\xE1 a \xABChat Business\xBB</li>
+      <li>Toc\xE1 \xABTengo una invitaci\xF3n\xBB y pegala</li>
+    </ul>
+    <p>Sirve una sola vez. Ninguno ve el tablero del otro, y cada uno elige qu\xE9 agentes comparte.</p>`,
+    "",
+    '<img src="/icons/hermes-192.png" alt="" /><i></i><img src="/icons/hermes-192.png" alt="" />'
+  );
+}
 export {
   PAGE_HEADERS,
   askPage,
   backPage,
+  invitePage,
   stopPage
 };

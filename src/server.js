@@ -4,7 +4,9 @@ import { chatToOwner, isOwner, resolveRecipient } from "./chat-route.js";
 import { loadClaudeCloud, wakeClaude, wakeOnAnswer, wakeOnMessage } from "./claude-cloud.js";
 import { registerWakeFailed, wakesForChat, watching } from "./despertar.js";
 import { isDot, loadDot } from "./dot.js";
+import { BUSINESS, businessAnswer } from "./business.js";
 import { BoardError } from "./errors.js";
+import { linkedFileIds } from "./files.js";
 import { isManagerName, MANAGER_LABEL, managerKeyed } from "./manager.js";
 import { readMeeting } from "./meeting-rows.js";
 import { MEMORY_INSTRUCTIONS } from "./memory.js";
@@ -149,6 +151,9 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
         evidence: args.evidence,
         proof: args.proof
       });
+      if (await businessAnswer(store, task, args.message, {}, linkedFileIds((args.evidence ?? []).join("\n")))) {
+        return { summary: `${task.id}: your answer is saved in ${BUSINESS}. ${ownerName()} decides whether it goes out. Do not send it anywhere.` };
+      }
       if (task.status === "done") {
         const { notifyAll } = await import("./push.js");
         await notifyAll(store, `${whoLabel(args.author)} entreg\xF3: ${task.title}`);
@@ -327,6 +332,9 @@ ${HEAD_INSTRUCTIONS}` : ""}` }
       if (isOwner(args.to)) {
         const message = await chatToOwner(store, { from: args.from, text: args.note });
         return { summary: `${whoLabel(args.from)} \u2192 ${ownerName()}: posted in the panel chat.`, message };
+      }
+      if (args.to.trim().toLowerCase() === BUSINESS.toLowerCase()) {
+        throw new BoardError("invalid_input", "Contest\xE1 en la tarjeta con post_update (status needs_review): as\xED la respuesta espera el permiso.");
       }
       const parent = args.parent ?? args.via ?? null;
       const dot = isDot(args.to) ? loadDot() : null;

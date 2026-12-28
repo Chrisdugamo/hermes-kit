@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { BoardError, HandoffContractError } from "./errors.js";
 import { agentKey, expedientesFor, PROOF_PREFIX, reviewOf, saveReview, workedOnIt } from "./expediente.js";
 import { isManagerName } from "./manager.js";
+import { businessPulse, businessStamp } from "./business-pulse.js";
 import { listArchived } from "./shelf.js";
 import { listMeetingSummaries } from "./meeting-rows.js";
 import { deriveStage } from "./stage.js";
@@ -519,7 +520,7 @@ class TaskStore {
         (SELECT COALESCE(MAX(at), '') FROM session_shelf) AS shelf,
         (SELECT COUNT(*) FROM session_shelf) AS shelved
     `, [new Date(this.now().getTime() - WAKE_WAIT_MS).toISOString()]);
-    return `${row?.event_id ?? 0}|${row?.task_at ?? ""}|${row?.seen_at ?? ""}|${row?.talk_id ?? 0}|${row?.chat_id ?? 0}|${row?.meeting_at ?? ""}|${row?.waking ?? 0}|${row?.woken_at ?? ""}|${row?.shelf ?? ""}|${row?.shelved ?? 0}`;
+    return `${row?.event_id ?? 0}|${row?.task_at ?? ""}|${row?.seen_at ?? ""}|${row?.talk_id ?? 0}|${row?.chat_id ?? 0}|${row?.meeting_at ?? ""}|${row?.waking ?? 0}|${row?.woken_at ?? ""}|${row?.shelf ?? ""}|${row?.shelved ?? 0}|${await businessStamp(this.sql)}`;
   }
   async boardSnapshot() {
     const events = (await this.sql.all("SELECT * FROM events ORDER BY id DESC LIMIT 80")).map(toEvent).reverse();
@@ -545,6 +546,7 @@ class TaskStore {
       session_activity: await this.sessionActivity(),
       meetings: await listMeetingSummaries(this.sql),
       archived: await listArchived(this.sql),
+      business: await businessPulse(this.sql),
       stage: deriveStage({
         now,
         talks,
@@ -797,6 +799,19 @@ class TaskStore {
       `INSERT INTO chat_attachments (id, message_id, name, mime, bytes, blob_url, size, created_at)
        VALUES (@id, ${PENDING_MESSAGE}, @name, @mime, @bytes, @blobUrl, @size, @at)`,
       { id, name, mime, bytes: stored.bytes, blobUrl: stored.blobUrl, size: file.bytes.length, at }
+    );
+    return { id, name, mime, size: file.bytes.length, url: `/api/chat/files/${id}` };
+  }
+  /** A file that belongs to something other than the chat; `mark` stands where the message would (shelf.ts). */
+  async addKeptFile(file, mark) {
+    const id = randomBytes(12).toString("hex");
+    const name = (file.name || "archivo").replace(/[\\/\r\n"]/gu, "_").slice(0, 180);
+    const mime = (file.mime || "application/octet-stream").slice(0, 120);
+    const stored = await storeAttachmentBytes(id, name, mime, file.bytes);
+    await this.sql.run(
+      `INSERT INTO chat_attachments (id, message_id, name, mime, bytes, blob_url, size, created_at)
+       VALUES (@id, @mark, @name, @mime, @bytes, @blobUrl, @size, @at)`,
+      { id, mark, name, mime, bytes: stored.bytes, blobUrl: stored.blobUrl, size: file.bytes.length, at: this.now().toISOString() }
     );
     return { id, name, mime, size: file.bytes.length, url: `/api/chat/files/${id}` };
   }

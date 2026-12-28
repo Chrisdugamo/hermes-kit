@@ -4,6 +4,8 @@ import { z } from "zod";
 import { currentBots, isProtectedBot, normalizeBotName } from "./bots.js";
 import { chatToOwner, deliveredByMessage, fileForModel, isOwner, notesFromOwner, resolveRecipient } from "./chat-route.js";
 import { wakeClaude, wakeOnMessage } from "./claude-cloud.js";
+import { BUSINESS, businessAnswer, isBusinessCard } from "./business.js";
+import { outgoing } from "./business-files.js";
 import { BoardError } from "./errors.js";
 import { downloadFile, fileIdOf, mustBeKnownFile, throughDoor, tidyFileName } from "./files.js";
 import { agentKey } from "./expediente.js";
@@ -237,6 +239,16 @@ function createDotServer(store, dot, origin) {
         const claim = await store.claimTask(task.id, dot.name);
         if (!claim.ok) throw new BoardError("conflict", claim.refusal);
         task = claim.task;
+      }
+      if (isBusinessCard(task) && args.status !== "working") {
+        const files2 = (args.file_ids ?? []).map((value) => fileIdOf(value) ?? value);
+        if (files2.length > 0 && args.status !== "done") throw new BoardError("invalid_input", 'Los archivos van con la respuesta final: us\xE1 file_ids con status "done".');
+        await outgoing(store, files2);
+        const text = [args.message, ...args.links ?? []].join("\n");
+        const posted = await store.postUpdate({ taskId: task.id, author: dot.name, message: text, status: args.status === "done" ? "needs_review" : "blocked", evidence: files2.map((id) => `/api/chat/files/${id}`) });
+        await store.heartbeat({ actor: dot.name, status: "active", currentTaskId: null, note: null, talkingTo: null });
+        await businessAnswer(store, posted.task, text, {}, files2);
+        return { summary: `Saved in ${BUSINESS}. ${ownerName()} decides whether it goes out. Do not send it anywhere.`, status: args.status };
       }
       const requester = requesterOf(task);
       const plainLinks = [];

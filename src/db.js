@@ -331,6 +331,95 @@ CREATE TABLE IF NOT EXISTS wakes (
   note TEXT
 );
 CREATE INDEX IF NOT EXISTS wakes_agent ON wakes (agent_key, sent_at);
+CREATE TABLE IF NOT EXISTS biz_partners (
+  id TEXT PRIMARY KEY,
+  link TEXT NOT NULL UNIQUE,
+  side TEXT NOT NULL,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  key TEXT NOT NULL,
+  mine TEXT NOT NULL,
+  theirs TEXT NOT NULL,
+  looks TEXT,
+  paused INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS biz_invites (
+  id TEXT PRIMARY KEY,
+  hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT
+);
+CREATE TABLE IF NOT EXISTS biz_messages (
+  partner_id TEXT NOT NULL,
+  mid TEXT NOT NULL,
+  chat TEXT NOT NULL,
+  mine INTEGER NOT NULL,
+  author TEXT NOT NULL,
+  body TEXT NOT NULL,
+  state TEXT NOT NULL,
+  re TEXT,
+  task_id TEXT,
+  draft TEXT,
+  helped INTEGER NOT NULL,
+  seen INTEGER NOT NULL,
+  note TEXT,
+  member TEXT,
+  agent TEXT,
+  asks TEXT,
+  files TEXT,
+  draft_files TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (partner_id, mid)
+);
+CREATE TABLE IF NOT EXISTS biz_files (
+  partner_id TEXT NOT NULL,
+  rid TEXT NOT NULL,
+  file_id TEXT NOT NULL,
+  look INTEGER NOT NULL,
+  used INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (partner_id, rid)
+);
+CREATE TABLE IF NOT EXISTS biz_groups (
+  id TEXT PRIMARY KEY,
+  host TEXT NOT NULL,
+  name TEXT NOT NULL,
+  you TEXT NOT NULL,
+  mine TEXT NOT NULL,
+  roster TEXT NOT NULL,
+  looks TEXT,
+  state TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS biz_group_members (
+  group_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  partner_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  agents TEXT NOT NULL,
+  looks TEXT,
+  state TEXT NOT NULL,
+  PRIMARY KEY (group_id, id)
+);
+CREATE TABLE IF NOT EXISTS biz_group_out (
+  group_id TEXT NOT NULL,
+  partner_id TEXT NOT NULL,
+  mid TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (group_id, partner_id, mid)
+);
+CREATE INDEX IF NOT EXISTS biz_messages_chat ON biz_messages (partner_id, chat, created_at);
+CREATE INDEX IF NOT EXISTS biz_messages_task ON biz_messages (task_id);
+CREATE TABLE IF NOT EXISTS biz_nonces (
+  id TEXT PRIMARY KEY,
+  at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS session_shelf (
   id TEXT PRIMARY KEY,
   state TEXT NOT NULL,
@@ -697,6 +786,95 @@ CREATE TABLE IF NOT EXISTS wakes (
   note text
 );
 CREATE INDEX IF NOT EXISTS wakes_agent ON wakes (agent_key, sent_at);
+CREATE TABLE IF NOT EXISTS biz_partners (
+  id text primary key,
+  link text not null unique,
+  side text not null,
+  name text not null,
+  url text not null,
+  key text not null,
+  mine text not null,
+  theirs text not null,
+  looks text,
+  paused integer not null,
+  state text not null,
+  created_at text not null,
+  updated_at text not null
+);
+CREATE TABLE IF NOT EXISTS biz_invites (
+  id text primary key,
+  hash text not null unique,
+  created_at text not null,
+  expires_at text not null,
+  used_at text
+);
+CREATE TABLE IF NOT EXISTS biz_messages (
+  partner_id text not null,
+  mid text not null,
+  chat text not null,
+  mine integer not null,
+  author text not null,
+  body text not null,
+  state text not null,
+  re text,
+  task_id text,
+  draft text,
+  helped integer not null,
+  seen integer not null,
+  note text,
+  member text,
+  agent text,
+  asks text,
+  files text,
+  draft_files text,
+  created_at text not null,
+  updated_at text not null,
+  primary key (partner_id, mid)
+);
+CREATE TABLE IF NOT EXISTS biz_files (
+  partner_id text not null,
+  rid text not null,
+  file_id text not null,
+  look integer not null,
+  used integer not null,
+  at text not null,
+  primary key (partner_id, rid)
+);
+CREATE TABLE IF NOT EXISTS biz_groups (
+  id text primary key,
+  host text not null,
+  name text not null,
+  you text not null,
+  mine text not null,
+  roster text not null,
+  looks text,
+  state text not null,
+  created_at text not null,
+  updated_at text not null
+);
+CREATE TABLE IF NOT EXISTS biz_group_members (
+  group_id text not null,
+  id text not null,
+  partner_id text not null,
+  name text not null,
+  agents text not null,
+  looks text,
+  state text not null,
+  primary key (group_id, id)
+);
+CREATE TABLE IF NOT EXISTS biz_group_out (
+  group_id text not null,
+  partner_id text not null,
+  mid text not null,
+  at text not null,
+  primary key (group_id, partner_id, mid)
+);
+CREATE INDEX IF NOT EXISTS biz_messages_chat ON biz_messages (partner_id, chat, created_at);
+CREATE INDEX IF NOT EXISTS biz_messages_task ON biz_messages (task_id);
+CREATE TABLE IF NOT EXISTS biz_nonces (
+  id text primary key,
+  at text not null
+);
 CREATE TABLE IF NOT EXISTS session_shelf (
   id text primary key,
   state text not null,
@@ -727,7 +905,19 @@ CREATE TABLE IF NOT EXISTS meetings (
   updated_at text not null
 );
 `;
-async function migratePostgres(sql) {
+const COLLISION = /* @__PURE__ */ new Set(["23505", "42P07", "42701", "42710", "40P01", "40001"]);
+const TRIES = 6;
+async function migratePostgres(sql, pause = 250) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await createTables(sql);
+    } catch (error) {
+      if (attempt >= TRIES || !COLLISION.has(String(error?.code))) throw error;
+      await new Promise((resolve) => setTimeout(resolve, pause * attempt * (0.5 + Math.random())));
+    }
+  }
+}
+async function createTables(sql) {
   const statements = POSTGRES_SCHEMA.split(";").map((part) => part.trim()).filter(Boolean);
   await sql.transaction(async (tx) => {
     for (const statement of statements) await tx.run(statement);
