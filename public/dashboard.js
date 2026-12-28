@@ -958,7 +958,7 @@ function colOf(status) {
   return status === "open" ? "abierta" : status === "needs_review" ? "revision" : status === "done" ? "lista" : "curso";
 }
 function replyFor(task, snapshot) {
-  if (task.expediente?.proof && task.close_reason) return task.close_reason;
+  if (task.expediente?.proof) return `Entregado con comprobante: ${task.expediente.proof}`;
   const talks = snapshot?.talks || [];
   const hits = talks.filter((row) => row.task_id === task.id && normName(row.to) === "claude");
   if (hits.length) return hits[hits.length - 1].note || hits[hits.length - 1].text || "";
@@ -993,27 +993,31 @@ function markChatSeen(chat2) {
 }
 function expedienteSteps(exp, done) {
   const files = exp.files || [];
+  const direct = exp.direct || [];
   const review = exp.review;
   const who = review ? labelOf(review.by) : "";
-  const reviewStep = !review ? ["", done ? "No la revis\xF3 otra IA" : "Todav\xEDa no la revis\xF3 otra IA"] : review.state === "ok" ? ["ok", `${who}: ${review.note || "coincide con lo pedido"}`] : review.state === "missing" ? ["bad", `${who}: ${review.note || "falta algo"}`] : done ? ["", `${who} no lleg\xF3 a contestar`] : ["wait", `${who} la est\xE1 comparando con lo pedido`];
-  return [
+  const reviewStep = !review ? ["", "Todav\xEDa no la revis\xF3 otra IA"] : review.state === "ok" ? ["ok", `${who}: ${review.note || "coincide con lo pedido"}`] : review.state === "missing" ? ["bad", `${who}: ${review.note || "falta algo"}`] : ["wait", `${who} la est\xE1 comparando con lo pedido`];
+  const sent = exp.proof ? ["Env\xEDo", "ok", exp.proof] : done && exp.next ? ["Env\xEDo", "wait", `Sigue en \xAB${exp.next.title}\xBB`] : done ? ["Listo", "ok", review?.state === "ok" ? "Terminada, sin env\xEDo afuera" : "Terminada, sin env\xEDo afuera ni revisi\xF3n de otra IA"] : ["Env\xEDo", "", "Falta el comprobante de env\xEDo"];
+  const steps = [
     ["Pedido", "ok", ""],
-    ["Archivo", files.length ? "ok" : "", files.length === 1 ? "1 archivo" : files.length ? `${files.length} archivos` : "Todav\xEDa sin archivo"],
+    ["Archivo", files.length || direct.length ? "ok" : "", files.length === 1 ? "1 archivo" : files.length ? `${files.length} archivos` : direct.length ? `${direct.join(", ")}, directo entre las IAs` : "Todav\xEDa sin archivo"],
     ["Revisi\xF3n", ...reviewStep],
-    ["Env\xEDo", exp.proof ? "ok" : "", exp.proof || (done ? "Sin comprobante de env\xEDo" : "Falta el comprobante de env\xEDo")]
+    sent
   ];
+  const last = steps.findLastIndex(([, how]) => how === "ok" || how === "wait");
+  return steps.filter(([, how], index) => how === "ok" || index >= last || how === "bad" && !done);
 }
 const EXP_MARK = { ok: "\u2713", bad: "!", wait: "", "": "" };
 const EXP_WORD = { ok: "listo", bad: "falta algo", wait: "en eso", "": "pendiente" };
 function expedienteHTML(exp, done) {
   if (!exp) return "";
-  const steps = expedienteSteps(exp, done);
+  const steps = exp.part_of ? [] : expedienteSteps(exp, done);
   const row = steps.map(([label, how]) => `<li class="${how}"><i aria-hidden="true">${EXP_MARK[how]}</i>${label}<span class="sr">: ${EXP_WORD[how]}</span></li>`).join("");
-  const now = done ? null : steps.find(([, how]) => how === "bad") || steps.find(([, how]) => how === "wait") || steps.find(([, how]) => how === "");
+  const now = steps.find(([, how]) => how === "bad") || steps.find(([, how]) => how === "wait") || steps.find(([, how]) => how === "");
   const files = exp.files || [];
   const shots = files.slice(0, 3).map((file) => /^image\/(png|jpeg|webp|gif)$/.test(file.mime || "") ? `<a class="exp-shot" href="${quote(file.url)}" target="_blank" rel="noopener" data-mime="${quote(file.mime)}" data-name="${quote(file.name)}"><img src="${quote(file.url)}" alt="${quote(file.name)}" loading="lazy" /></a>` : `<a class="exp-doc" href="${quote(file.url)}" target="_blank" rel="noopener" data-mime="${quote(file.mime)}" data-name="${quote(file.name)}"><span aria-hidden="true">\u25A4</span> ${escapeHtml(file.name)}</a>`).join("");
   const more = files.length > 3 ? `<span class="exp-more">+${files.length - 3}</span>` : "";
-  return `<ol class="exp-steps" aria-label="Pasos del pedido">${row}</ol>${now ? `<p class="exp-now ${now[1]}">${escapeHtml(now[2])}</p>` : ""}${shots ? `<div class="exp-files">${shots}${more}</div>` : ""}`;
+  return `${exp.part_of ? `<p class="exp-part">Parte de \xAB${escapeHtml(exp.part_of.title)}\xBB</p>` : `<ol class="exp-steps" aria-label="Pasos del pedido">${row}</ol>`}${now ? `<p class="exp-now ${now[1]}">${escapeHtml(now[2])}</p>` : ""}${shots ? `<div class="exp-files">${shots}${more}</div>` : ""}`;
 }
 document.addEventListener("click", (event) => {
   if (!event.target.closest?.(".exp-files a")) return;

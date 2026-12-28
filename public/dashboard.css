@@ -1467,6 +1467,13 @@ textarea.field::-webkit-scrollbar {
 .exp-now.bad {
   color: #ffab91;
 }
+.exp-part {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
 .exp-files {
   display: flex;
   gap: 6px;

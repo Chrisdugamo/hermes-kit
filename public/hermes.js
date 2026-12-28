@@ -997,6 +997,7 @@ ${task.context}` : "";
       button.addEventListener("click", () => openCard(button.dataset.card));
     });
     session.querySelector(".hv-folder")?.addEventListener("click", () => openViewer(held, { title: "Archivos de la sesi\xF3n", about: task.title }));
+    session.querySelector("[data-part-of]")?.addEventListener("click", (event) => showSession(event.currentTarget.dataset.partOf));
     session.querySelector("[data-from-meeting]")?.addEventListener("click", (event) => showMeeting(event.currentTarget.dataset.fromMeeting));
     bindReplies(session.querySelector(".hv-log"), (ref) => {
       const quote = state.quotables[ref];
@@ -1071,6 +1072,7 @@ ${task.context}` : "";
   }
   function stepsHTML(exp, task) {
     if (!exp) return "";
+    if (exp.part_of) return `<button type="button" class="hv-meeting" data-part-of="${esc(exp.part_of.id)}">${ICON.back}<span>Parte de \xAB${esc(exp.part_of.title)}\xBB: ah\xED est\xE1n los pasos</span></button>`;
     const mark = { ok: "\u2713", bad: "!", wait: "", "": "" };
     const files = exp.files || [];
     const small = files.map((file) => /^image\/(png|jpeg|webp|gif)$/u.test(file.mime || "") ? `<a class="exp-shot" href="${esc(file.url)}" target="_blank" rel="noopener"><img src="${esc(file.url)}" alt="${esc(file.name)}" loading="lazy" /></a>` : `<a class="exp-doc" href="${esc(file.url)}" target="_blank" rel="noopener" data-mime="${esc(file.mime)}" data-name="${esc(file.name)}"><span aria-hidden="true">\u25A4</span> ${esc(file.name)}</a>`).join("");

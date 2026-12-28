@@ -4,7 +4,7 @@ import { loadClaudeCloud } from "./claude-cloud.js";
 import { loadWaker, wokenByWaker } from "./despertar.js";
 import { loadDot } from "./dot.js";
 import { BoardError } from "./errors.js";
-import { expedientesFor, filesHandedOver } from "./expediente.js";
+import { expedienteOf, filesHandedOver } from "./expediente.js";
 import { withoutFileLinks } from "./files.js";
 import { listFolders, placeTask } from "./folders.js";
 import { isManagerName, MANAGER_KEY, MANAGER_LABEL } from "./manager.js";
@@ -205,7 +205,7 @@ async function sessionDetail(store, taskId) {
   const card = `task:${detail.task.id}`;
   const wakes = await wakesOf(store.sql, [first, card]);
   const woken = wakes.get(first) ?? wakes.get(card);
-  const expediente = (await expedientesFor(store.sql, [detail.task])).get(detail.task.id) ?? null;
+  const expediente = await expedienteOf(store.sql, detail.task.id);
   const updates = [];
   for (const update of detail.updates) {
     const files = [];

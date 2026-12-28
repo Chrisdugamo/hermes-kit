@@ -1,7 +1,10 @@
 import { normalizeBotName } from "./bots.js";
 import { fileIdOf, linkedFileIds } from "./files.js";
 import { isManagerName } from "./manager.js";
+import { joinTopics, topicTasks } from "./tema.js";
 const PROOF_PREFIX = "Comprobante: ";
+const DIRECT_FILE = /^archivo:\s*(\S.*)$/iu;
+const FILE_NAME = /([^\\/?#]+\.(?:png|jpe?g|webp|gif|heic|svg|psd|pdf|docx?|xlsx?|pptx?|csv|zip|mp4|mov|mp3|wav))(?:[?#].*)?$/iu;
 function agentKey(name) {
   const value = name?.trim() ?? "";
   if (!value) return "";
@@ -31,6 +34,15 @@ function filesHandedOver(update) {
   for (const id of linkedFileIds(update.message)) ids.add(id);
   return [...ids];
 }
+function directIn(update) {
+  return evidenceOf(update.evidence).flatMap((item) => {
+    const text = item.trim();
+    if (text.startsWith(PROOF_PREFIX) || fileIdOf(text) || linkedFileIds(text).length > 0) return [];
+    const said = DIRECT_FILE.exec(text)?.[1]?.trim() ?? "";
+    const name = FILE_NAME.exec(said || text)?.[1]?.trim() || said;
+    return name ? [name.slice(0, 120)] : [];
+  });
+}
 function proofIn(update) {
   const line = evidenceOf(update.evidence).filter((item) => item.startsWith(PROOF_PREFIX)).pop();
   return line?.slice(PROOF_PREFIX.length).trim() || null;
@@ -53,6 +65,12 @@ async function saveReview(sql, review) {
   );
 }
 async function expedientesFor(sql, tasks) {
+  return joinTopics(tasks, await factsFor(sql, tasks));
+}
+async function expedienteOf(sql, taskId) {
+  return (await expedientesFor(sql, await topicTasks(sql))).get(taskId) ?? null;
+}
+async function factsFor(sql, tasks) {
   const out = /* @__PURE__ */ new Map();
   if (tasks.length === 0) return out;
   const only = tasks.length === 1 ? tasks[0]?.id ?? "" : null;
@@ -73,22 +91,28 @@ async function expedientesFor(sql, tasks) {
   );
   const drafts = /* @__PURE__ */ new Map();
   const draftOf = (taskId) => {
-    const found = drafts.get(taskId) ?? { ids: /* @__PURE__ */ new Set(), current: false, review: null, proof: null };
+    const found = drafts.get(taskId) ?? { ids: /* @__PURE__ */ new Set(), direct: /* @__PURE__ */ new Set(), current: false, review: null, proof: null, proofAt: null };
     drafts.set(taskId, found);
     return found;
   };
   for (const row of rows) {
     const ids = filesHandedOver(row);
+    const direct = directIn(row);
     const proof = proofIn(row);
-    if (ids.length === 0 && !proof) continue;
+    if (ids.length === 0 && direct.length === 0 && !proof) continue;
     const draft = draftOf(row.task_id);
     const back = sentBack.get(row.task_id);
-    if (ids.length > 0 && back && !draft.current && row.created_at > back) {
+    if (ids.length + direct.length > 0 && back && !draft.current && row.created_at > back) {
       draft.ids.clear();
+      draft.direct.clear();
       draft.current = true;
     }
     for (const id of ids) draft.ids.add(id);
-    draft.proof = proof ?? draft.proof;
+    for (const name of direct) draft.direct.add(name);
+    if (proof) {
+      draft.proof = proof;
+      draft.proofAt = row.created_at;
+    }
   }
   for (const row of reviews) draftOf(row.task_id).review = toReview(row);
   const allIds = [...new Set([...drafts.values()].flatMap((draft) => [...draft.ids]))];
@@ -105,14 +129,16 @@ async function expedientesFor(sql, tasks) {
     const draft = drafts.get(task.id);
     if (!draft) continue;
     const files = [...draft.ids].map((id) => metas.get(id)).filter((file) => Boolean(file));
-    if (files.length === 0 && !draft.proof && draft.review?.state !== "asked") continue;
-    out.set(task.id, { files, review: draft.review, proof: draft.proof });
+    const direct = [...draft.direct];
+    if (files.length === 0 && direct.length === 0 && !draft.proof && draft.review?.state !== "asked") continue;
+    out.set(task.id, { exp: { files, ...direct.length ? { direct } : {}, review: draft.review, proof: draft.proof }, proofAt: draft.proofAt });
   }
   return out;
 }
 export {
   PROOF_PREFIX,
   agentKey,
+  expedienteOf,
   expedientesFor,
   filesHandedOver,
   reviewOf,
