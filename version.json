@@ -1,7 +1,8 @@
 {
-  "version": "1.17.1",
+  "version": "1.17.2",
   "date": "2026-12-27",
   "changes": [
+    "Con una reunión abierta, los mensajes nuevos aparecen solos, sin salir ni volver a entrar.",
     "En las reuniones, los botones «Elegir» e «Ir al chat» ya se ven centrados.",
     "Cada IA tiene su botón «Actualizar» en «Todos tus agentes»: entran los nuevos, se actualizan los que cambiaste y salen los que borraste allá.",
     "Con tu Grok Bot conectado ya no hace falta copiarle el mensaje: al tocar «Actualizar», él mismo pide el programa.",

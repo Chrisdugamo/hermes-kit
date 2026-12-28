@@ -2004,7 +2004,11 @@ function acceptSnapshot(snapshot) {
 }
 async function pullBoard() {
   const whole = !net.rev || !lastSnapshot || performance.now() - net.fullAt > 2e4;
-  const response = await fetch(whole ? "/api/board" : `/api/board?rev=${encodeURIComponent(net.rev)}`, { cache: "no-store" });
+  const response = await fetch(whole ? "/api/board" : `/api/board?rev=${encodeURIComponent(net.rev)}`, {
+    cache: "no-store",
+    // A phone that slept may leave a request hanging for good, and nothing new would show until he reopened Hermes.
+    signal: AbortSignal.timeout?.(15e3)
+  });
   if (response.status === 401) {
     const why = await response.json().catch(() => ({}));
     if (why.error === "faceid_required" && window.TalkFaceId) {

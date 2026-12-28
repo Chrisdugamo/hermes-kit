@@ -3821,12 +3821,16 @@ ${row.sync}` : row.message, row.chat, "message"),
     }).catch(() => void 0);
     await refreshMeeting();
   }
-  async function refreshMeeting() {
+  async function refreshMeeting(key = "") {
     const id = meet.id;
     if (!id || meet.mode !== "open") return;
+    const turn = (meet.turn || 0) + 1;
+    meet.turn = turn;
+    if (key) meet.pullAt = Date.now();
     try {
-      const detail = await api(`/api/meetings/${encodeURIComponent(id)}`);
-      if (meet.id !== id) return;
+      const detail = await api(`/api/meetings/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout?.(15e3) });
+      if (meet.id !== id || meet.turn !== turn) return;
+      if (key) meet.key = key;
       meet.detail = detail;
       keepMeet(paintMeeting);
     } catch (error) {
@@ -4390,8 +4394,9 @@ ${row.sync}` : row.message, row.chat, "message"),
       if (!list.querySelector(".hs-new, .hs-rename")) paintSide();
     }
     if (snapshot?.business && snapshot.business.at !== biz.at) {
-      biz.at = snapshot.business.at;
-      if (document.body.dataset.view === "business" && !biz.busy) pullBiz();
+      const open = document.body.dataset.view === "business";
+      if (!open || !biz.busy) biz.at = snapshot.business.at;
+      if (open && !biz.busy) pullBiz();
     }
     if (state.current) {
       const task = tasks.find((row) => row.id === state.current);
@@ -4404,10 +4409,10 @@ ${row.sync}` : row.message, row.chat, "message"),
       const row = (snapshot?.meetings || []).find((item) => item.id === meet.id);
       const opened = new Set((row?.picks || []).map((pick) => pick.task_id));
       const cards = tasks.filter((task) => task.consulta_id && (row?.consultas || [row?.consulta_id]).includes(task.consulta_id) || opened.has(task.id));
-      const meetKey = `${row?.updated_at || ""}|${cards.map((task) => `${task.status}:${task.updated_at}`).join(",")}`;
-      if (meetKey !== meet.key) {
-        meet.key = meetKey;
-        if (!meet.busy) refreshMeeting();
+      const meetKey = `${meet.id}|${row?.updated_at || ""}|${row?.last_message || 0}|${cards.map((task) => `${task.status}:${task.updated_at}`).join(",")}`;
+      if (meetKey !== meet.key && !meet.busy && (meetKey !== meet.pulling || Date.now() - (meet.pullAt || 0) > 4e3)) {
+        meet.pulling = meetKey;
+        refreshMeeting(meetKey);
       }
     }
   }

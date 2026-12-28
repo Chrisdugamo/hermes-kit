@@ -52,6 +52,10 @@ async function listMeetingSummaries(sql, limit = 60) {
        FROM meetings ORDER BY created_at DESC LIMIT ?`,
     [limit]
   );
+  const said = await sql.all(
+    "SELECT meeting_id, MAX(id) AS last FROM chat_messages WHERE meeting_id IS NOT NULL GROUP BY meeting_id"
+  );
+  const last = new Map(said.map((row) => [row.meeting_id, Number(row.last)]));
   return rows.map(toMeeting).map(({ id, topic, agents, status, consulta_id, picks, rounds, created_at, updated_at }) => ({
     id,
     topic,
@@ -60,6 +64,7 @@ async function listMeetingSummaries(sql, limit = 60) {
     consulta_id,
     picks,
     consultas: [consulta_id, ...rounds.map((round) => round.consulta_id)].filter((one) => Boolean(one)),
+    last_message: last.get(id) ?? 0,
     created_at,
     updated_at
   }));
