@@ -979,8 +979,11 @@ async function serveEvents(req, res, store, clients) {
 `);
   }, 15e3);
   ping.unref?.();
+  const end = process.env.VERCEL ? setTimeout(() => res.end(), 25e3) : void 0;
+  end?.unref?.();
   const drop = () => {
     clearInterval(ping);
+    clearTimeout(end);
     clients.delete(res);
   };
   req.on("close", drop);

@@ -1863,6 +1863,7 @@ body[data-view=meeting] .meeting-screen {
 .hm-pickit {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   margin-top: 12px;
   min-height: 40px;
@@ -1874,6 +1875,14 @@ body[data-view=meeting] .meeting-screen {
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+}
+.hv-body > .hm-chat {
+  display: flex;
+  width: fit-content;
+  min-height: 46px;
+  margin-top: 22px;
+  padding: 0 26px;
+  font-size: 15px;
 }
 .hm-pickit.on {
   background: rgba(217, 119, 87, 0.18);
