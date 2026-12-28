@@ -15,7 +15,7 @@ import { attachmentHeaders, firstFormFile, mustBeKnownFile, tidyFileName, UPLOAD
 import { BoardError } from "./errors.js";
 import { agentCard, setArquetipo } from "./ficha.js";
 import { createFolder, deleteFolder, listFolders, placeTask, renameFolder } from "./folders.js";
-import { approveMeetingPlan, askInMeeting, joinMeeting, callMeeting, chooseMeetingOption, meetingDetail, meetingSeats, saveMeetingPlan } from "./meetings.js";
+import { approveMeetingPlan, askInMeeting, joinMeeting, callMeeting, chooseMeetingOption, closeMeeting, meetingDetail, meetingSeats, reopenMeeting, saveMeetingPlan } from "./meetings.js";
 import { addWorkdir, createSession, finishSession, quoteFrom, sessionDetail, sessionMessage, workdirOptions } from "./sessions.js";
 import {
   addOptions,
@@ -1199,6 +1199,15 @@ async function serveMeetings(req, res, url, store) {
       res,
       () => plan[2] === "plan" ? saveMeetingPlan(store, id, { option: body.option, text: body.text }) : approveMeetingPlan(store, id, { option: body.option, version: body.version })
     );
+    return;
+  }
+  const end = /^(meet_[a-f0-9]{16})\/(close|reopen)$/u.exec(rest);
+  if (req.method === "POST" && end?.[1]) {
+    const id = end[1];
+    await servePanelRead(res, async () => {
+      await (end[2] === "close" ? closeMeeting(store, id, { fromPanel: true }) : reopenMeeting(store, id));
+      return meetingDetail(store, id);
+    });
     return;
   }
   if (req.method === "POST" && choose?.[1]) {

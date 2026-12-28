@@ -70,7 +70,7 @@ async function findOpen(store, now) {
   const ofMeetings = /* @__PURE__ */ new Set();
   for (const meeting of meetings) {
     meeting.consultas.forEach((id) => ofMeetings.add(id));
-    if (meeting.status === "elegida" || away.has(meeting.id)) continue;
+    if (meeting.status === "elegida" || meeting.status === "cerrada" || away.has(meeting.id)) continue;
     const base = { id: meeting.id, kind: "meeting", title: meeting.topic, since: meeting.updated_at, nudged_at: pushed.get(meeting.id) ?? null };
     const missing = await pending(meeting.consultas);
     if (missing.length) {

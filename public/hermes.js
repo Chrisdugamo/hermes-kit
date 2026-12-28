@@ -271,7 +271,8 @@
     convocada: ["Convocada", "st-open"],
     investigando: ["Investigando", "st-work"],
     opciones: ["Opciones para elegir", "st-review"],
-    elegida: ["Elegida", "st-done"]
+    elegida: ["Elegida", "st-done"],
+    cerrada: ["Cerrada", "st-done"]
   };
   function meetStatus(row) {
     if (row.status !== "elegida") return MEET_STATUS[row.status] || MEET_STATUS.convocada;
@@ -4139,7 +4140,7 @@ ${row.sync}` : row.message, row.chat, "message"),
         meet.detail = detail;
         const { status } = detail.meeting;
         joined = `${label(agent)} ya est\xE1 en la mesa. ${status === "convocada" ? "Investiga con las dem\xE1s apenas Claude arranque." : status === "investigando" ? "Le pas\xE9 la misma pregunta que a las dem\xE1s." : "Escribile abajo: le llega un resumen de lo que hablaron."}`;
-        if (["opciones", "elegida"].includes(status)) meet.to = agent;
+        if (["opciones", "elegida", "cerrada"].includes(status)) meet.to = agent;
       }
     } catch (error) {
       note = `No pude agregar a ${label(agent)}. ${error.message}`;
@@ -4259,9 +4260,9 @@ ${row.sync}` : row.message, row.chat, "message"),
     const m = detail.meeting;
     const answers = new Map((detail.answers || []).map((row) => [row.agent, row]));
     const taken = (index) => (m.picks || []).some((pick) => pick.option === index);
-    if (meet.review != null && (!m.options[meet.review] || taken(meet.review))) meet.review = null;
+    if (meet.review != null && (m.status === "cerrada" || !m.options[meet.review] || taken(meet.review))) meet.review = null;
     const reviewing = meet.review != null;
-    const now = ["convocada", "investigando"].includes(m.status) ? 0 : reviewing ? 2 : m.status === "elegida" ? 3 : 1;
+    const now = ["convocada", "investigando"].includes(m.status) ? 0 : m.status === "cerrada" ? MEET_STEPS.length : reviewing ? 2 : m.status === "elegida" ? 3 : 1;
     const stateOf = (name) => {
       if (name === "Claude") return m.status === "convocada" ? "Por arrancar" : m.status === "investigando" ? "Investiga y modera" : "Dirige";
       if (m.status === "convocada") return "Esperando";
@@ -4276,7 +4277,7 @@ ${row.sync}` : row.message, row.chat, "message"),
     };
     const steps = MEET_STEPS.map((word2, index) => `<li class="${index < now ? "done" : index === now ? "now" : ""}"${index === now ? ' aria-current="step"' : ""}><i aria-hidden="true">${index < now ? ICON.check : index + 1}</i><span>${word2}</span>${index < now ? '<span class="hm-sr">, listo</span>' : ""}</li>`).join("");
     const left = m.options.some((_, index) => !taken(index));
-    const note = m.status === "convocada" ? window.hermesDe?.waker ? `${label(window.hermesDe.waker)} est\xE1 abriendo a Claude para que la dirija.` : "Claude la arranca apenas lee el chat." : m.status === "investigando" ? "Cada IA investiga por su lado. Cuando contesten, Claude junta todo y te trae las opciones." : reviewing ? "Le\xE9 el plan, cambialo si hace falta y aprobalo. Sin tu aprobaci\xF3n no se ejecuta nada." : m.status === "opciones" ? "Compar\xE1 las opciones y eleg\xED una: se abre como un plan para que lo aprob\xE9s." : left ? "Lo que aprobaste ya tiene su sesi\xF3n. Pod\xE9s sumar otra opci\xF3n cuando quieras." : "Lo que aprobaste ya tiene su sesi\xF3n.";
+    const note = m.status === "convocada" ? window.hermesDe?.waker ? `${label(window.hermesDe.waker)} est\xE1 abriendo a Claude para que la dirija.` : "Claude la arranca apenas lee el chat." : m.status === "investigando" ? "Cada IA investiga por su lado. Cuando contesten, Claude junta todo y te trae las opciones." : m.status === "cerrada" ? "La cerraste. Si escrib\xEDs abajo, Claude la sigue leyendo." : reviewing ? "Le\xE9 el plan, cambialo si hace falta y aprobalo. Sin tu aprobaci\xF3n no se ejecuta nada." : m.status === "opciones" ? "Compar\xE1 las opciones y eleg\xED una: se abre como un plan para que lo aprob\xE9s." : !(detail.sessions || []).length ? "Lo que aprobaste ya est\xE1 en marcha." : left ? "Lo que aprobaste ya tiene su sesi\xF3n. Pod\xE9s sumar otra opci\xF3n cuando quieras." : "Lo que aprobaste ya tiene su sesi\xF3n.";
     const options = m.options.map((option, index) => {
       const chosen = taken(index);
       const opened = (detail.sessions || []).find((row) => row.option === index);
@@ -4284,7 +4285,7 @@ ${row.sync}` : row.message, row.chat, "message"),
       const [sword, stone] = STATUS[opened?.status] || STATUS.open;
       const tags = [
         m.recommended === index ? '<span class="hm-tag">Recomendada</span>' : "",
-        chosen ? `<span class="hm-tag on">En marcha${plan ? ` \xB7 plan v${plan.version}` : ""}</span>` : plan ? `<span class="hm-tag on">Plan v${plan.version} ${plan.approved === plan.version ? "aprobado" : "sin aprobar"}</span>` : ""
+        chosen ? `<span class="hm-tag on">${m.status === "cerrada" ? "Elegida" : "En marcha"}${plan ? ` \xB7 plan v${plan.version}` : ""}</span>` : plan ? `<span class="hm-tag on">Plan v${plan.version} ${plan.approved === plan.version ? "aprobado" : "sin aprobar"}</span>` : ""
       ].join("");
       return `<article class="hm-option${chosen ? " chosen" : ""}">
           <div class="hm-ohead"><span class="hm-num">${LETTERS[index]}</span><h3>${esc(option.title)}</h3></div>
@@ -4305,7 +4306,7 @@ ${row.sync}` : row.message, row.chat, "message"),
     meet.painted = `${m.id}:${reviewing}`;
     const held = meetingItems(detail);
     const shown = meet.result && taken(meet.result.option) ? meet.result : null;
-    const compare = options ? `<p class="hm-h2">${m.status === "elegida" ? "Opciones" : "Compar\xE1 las opciones"}</p><div class="hm-options hm-grid">${options}</div>
+    const compare = options ? `<p class="hm-h2">${["elegida", "cerrada"].includes(m.status) ? "Opciones" : "Compar\xE1 las opciones"}</p><div class="hm-options hm-grid">${options}</div>
         ${left && ["opciones", "elegida"].includes(m.status) ? `<button type="button" class="hm-outline hm-none"${meet.busy ? " disabled" : ""}>${meet.busy === "none" ? "Pidiendo otras\u2026" : "Ninguna me convence"}</button>
         <p class="hm-muted hm-center">Solo vos aprob\xE1s el plan, aunque todas las IAs coincidan.</p>` : ""}` : "";
     const talk = talkHTML(detail);
@@ -4319,9 +4320,10 @@ ${row.sync}` : row.message, row.chat, "message"),
         <p class="hm-muted hm-center">${esc(note)}</p>
         ${detail.files?.length ? `<div class="bub only-files hm-files">${filesOf(detail.files)}</div>` : ""}
         ${shown ? `<p class="hm-notice ok" role="status">Aprobaste la v${shown.version} de la opci\xF3n ${LETTERS[shown.option]} y ya tiene su sesi\xF3n. Ah\xED ves c\xF3mo avanza.</p>` : ""}
-        ${reviewing ? planHTML(m) : `${m.understanding ? `<article class="hv-ask"><p class="hm-kicker">Lo que entendimos</p><p class="hv-text">${textHTML(m.understanding)}</p></article>` : ""}${compare}`}
+        ${reviewing ? planHTML(m) : `${m.understanding ? `<article class="hv-ask"><p class="hm-kicker">${m.status === "cerrada" ? "En qu\xE9 qued\xF3" : "Lo que entendimos"}</p><p class="hv-text">${textHTML(m.understanding)}</p></article>` : ""}${compare}`}
         ${!reviewing && replies ? `<p class="hm-h2">Lo que trajo cada IA</p>${replies}` : ""}
         ${m.status === "elegida" && !(detail.sessions || []).length ? '<button type="button" class="hm-pickit hm-chat">Ir al chat</button>' : ""}
+        ${!reviewing && ["opciones", "elegida", "cerrada"].includes(m.status) ? `<button type="button" class="hm-outline hm-close"${meet.busy ? " disabled" : ""}>${m.status === "cerrada" ? "Reabrir la reuni\xF3n" : "Cerrar la reuni\xF3n"}</button>` : ""}
         ${talk}
         ${meet.note ? `<p class="hm-error" role="status">${esc(meet.note)}</p>` : ""}
       </div>
@@ -4339,6 +4341,23 @@ ${row.sync}` : row.message, row.chat, "message"),
       meet.busy = "none";
       keepMeet(paintOpenMeeting);
       await sayInMeeting(m, { text: NONE_TEXT, to: "" });
+    });
+    meetScreen.querySelector(".hm-close")?.addEventListener("click", async () => {
+      if (meet.busy) return;
+      meet.busy = "close";
+      meet.note = "";
+      keepMeet(paintOpenMeeting);
+      try {
+        const detail2 = await api(`/api/meetings/${encodeURIComponent(m.id)}/${m.status === "cerrada" ? "reopen" : "close"}`, { method: "POST", body: {} });
+        if (meet.id === m.id) meet.detail = detail2;
+      } catch (error) {
+        if (meet.id === m.id) meet.note = error.message;
+      }
+      meet.busy = false;
+      if (meet.id !== m.id) return;
+      keepMeet(paintOpenMeeting);
+      if (!meet.note) toSteps();
+      paintSide();
     });
     bindChoices(meetScreen, (ref, text) => {
       const quote = state.quotables[ref];

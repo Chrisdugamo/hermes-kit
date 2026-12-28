@@ -1,7 +1,9 @@
 {
-  "version": "1.17.2",
+  "version": "1.18.0",
   "date": "2026-12-27",
   "changes": [
+    "Una reunión ya se puede cerrar, con «Cerrar la reunión» o diciéndoselo a Claude: los pasos quedan completos y dice «Cerrada». Se puede reabrir.",
+    "Si aprobás una opción escribiendo en la reunión, los pasos también avanzan.",
     "Con una reunión abierta, los mensajes nuevos aparecen solos, sin salir ni volver a entrar.",
     "En las reuniones, los botones «Elegir» e «Ir al chat» ya se ven centrados.",
     "Cada IA tiene su botón «Actualizar» en «Todos tus agentes»: entran los nuevos, se actualizan los que cambiaste y salen los que borraste allá.",

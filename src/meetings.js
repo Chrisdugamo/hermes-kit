@@ -239,7 +239,7 @@ async function sessionsOf(store, meeting) {
 }
 async function startMeetingResearch(store, id, input, now = /* @__PURE__ */ new Date()) {
   const meeting = await mustMeeting(store, id);
-  if (meeting.status === "elegida") throw new BoardError("invalid_input", `Esa reuni\xF3n ya termin\xF3: ${ownerName()} eligi\xF3 una opci\xF3n.`);
+  if (meeting.status === "elegida" || meeting.status === "cerrada") throw new BoardError("invalid_input", `Esa reuni\xF3n ya termin\xF3: ${ownerName()} ${meeting.status === "cerrada" ? "la cerr\xF3" : "eligi\xF3 una opci\xF3n"}.`);
   if (meeting.consulta_id) throw new BoardError("invalid_input", `La investigaci\xF3n ya est\xE1 abierta (${meeting.consulta_id}): leela con get_meeting.`);
   const understanding = cleanText(input.understanding, 2e3, `Falta lo que entendieron que pide ${ownerName()}.`);
   const question = cleanText(input.question, 3e3, "Falta la pregunta para las IAs.");
@@ -305,6 +305,7 @@ function optionsFrom(meeting, input) {
 }
 async function chooseMeetingOption(store, id, input, now = /* @__PURE__ */ new Date()) {
   let meeting = await mustMeeting(store, id);
+  mustBeOpen(meeting);
   if (meeting.status !== "opciones" && meeting.status !== "elegida") throw new BoardError("invalid_input", "Todav\xEDa no hay opciones para elegir.");
   const picked = optionsFrom(meeting, input);
   const table = [MANAGER_LABEL, ...meeting.agents];
@@ -354,6 +355,7 @@ function mustBeApproved(meeting, option) {
   return plan;
 }
 function optionToPlan(meeting, raw) {
+  mustBeOpen(meeting);
   if (meeting.status !== "opciones" && meeting.status !== "elegida") throw new BoardError("invalid_input", "Todav\xEDa no hay opciones para revisar.");
   const option = Number(raw);
   if (!Number.isInteger(option) || !meeting.options[option]) throw new BoardError("invalid_input", "Esa opci\xF3n no existe.");
@@ -389,6 +391,55 @@ async function approveMeetingPlan(store, id, input, now = /* @__PURE__ */ new Da
   await savePlans(store.sql, meeting.id, meeting.plans.map((one) => one === plan ? { ...plan, approved: plan.version, approved_at: at } : one), at);
   return meetingDetail(store, meeting.id);
 }
+function mustBeOpen(meeting) {
+  if (meeting.status === "cerrada") throw new BoardError("invalid_input", "Esa reuni\xF3n est\xE1 cerrada. Reabrila para seguir.");
+}
+async function mustHaveSaid(store, meeting, raw) {
+  const id = Number(raw);
+  const said = (await store.listChat({ meeting: meeting.id, limit: 100 })).find((message) => message.id === id);
+  if (said?.author !== "owner") throw new BoardError("invalid_input", `message_id tiene que ser un mensaje de ${ownerName()} en esta reuni\xF3n, donde lo dijo.`);
+}
+function understandingOr(meeting, raw) {
+  return raw === void 0 || raw === null ? meeting.understanding : cleanText(raw, 2e3, "Falta lo que entendieron.");
+}
+async function chosenInChat(store, id, input, now = /* @__PURE__ */ new Date()) {
+  const meeting = await mustMeeting(store, id);
+  const option = optionToPlan(meeting, input.option);
+  await mustHaveSaid(store, meeting, input.message_id);
+  const at = now.toISOString();
+  const plan = planOf(meeting, option, at);
+  if (plan.edited && plan.approved !== plan.version) {
+    throw new BoardError("invalid_input", `${ownerName()} cambi\xF3 ese plan (v${plan.version}) y no lo aprob\xF3: preguntale si su s\xED es para esa versi\xF3n.`);
+  }
+  const next = {
+    ...meeting,
+    status: "elegida",
+    understanding: understandingOr(meeting, input.understanding),
+    chosen: meeting.chosen ?? option,
+    continuing: meeting.continuing.length ? meeting.continuing : [MANAGER_LABEL],
+    picks: [...meeting.picks, { option, task_id: null, continuing: [MANAGER_LABEL], at }],
+    plans: [...meeting.plans.filter((one) => one.option !== option), { ...plan, approved: plan.version, approved_at: plan.approved_at ?? at }].sort((a, b) => a.option - b.option),
+    updated_at: at
+  };
+  await updateMeeting(store.sql, next);
+  return next;
+}
+async function closeMeeting(store, id, input = {}, now = /* @__PURE__ */ new Date()) {
+  const meeting = await mustMeeting(store, id);
+  if (!input.fromPanel) await mustHaveSaid(store, meeting, input.message_id);
+  if (meeting.status === "cerrada") return meeting;
+  const next = { ...meeting, status: "cerrada", understanding: understandingOr(meeting, input.understanding), updated_at: now.toISOString() };
+  await updateMeeting(store.sql, next);
+  return next;
+}
+async function reopenMeeting(store, id, now = /* @__PURE__ */ new Date()) {
+  const meeting = await mustMeeting(store, id);
+  if (meeting.status !== "cerrada") return meeting;
+  const status = meeting.picks.length ? "elegida" : meeting.options.length ? "opciones" : meeting.consulta_id ? "investigando" : "convocada";
+  const next = { ...meeting, status, updated_at: now.toISOString() };
+  await updateMeeting(store.sql, next);
+  return next;
+}
 export {
   MEETING_AGENTS_MAX,
   MEETING_FILES_MAX,
@@ -400,10 +451,13 @@ export {
   askInMeeting,
   callMeeting,
   chooseMeetingOption,
+  chosenInChat,
+  closeMeeting,
   joinMeeting,
   meetingDetail,
   meetingSeats,
   postMeetingOptions,
+  reopenMeeting,
   saveMeetingPlan,
   startMeetingResearch
 };
