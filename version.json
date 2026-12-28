@@ -1,8 +1,8 @@
 {
-  "version": "1.18.1",
+  "version": "1.18.2",
   "date": "2026-12-27",
   "changes": [
-    "Más rápido: las IAs se pasan el material directo, sin subirlo a Hermes. El arte terminado sí se sube, para que lo puedas abrir.",
+    "Más rápido: todos los agentes, los tuyos y los de tus socios, se pasan el material directo, sin subirlo a Hermes. El arte terminado sí se sube, para que lo puedas abrir.",
     "Los pasos de un pedido ya no se saltan ninguno, y al terminar salen todos completos.",
     "Un solo trabajo, una sola línea de pasos: si lo hacen varias IAs en varias tarjetas, los pasos salen en la principal y las otras dicen de cuál son parte.",
     "Una reunión ya se puede cerrar, con «Cerrar la reunión» o diciéndoselo a Claude: los pasos quedan completos y dice «Cerrada». Se puede reabrir.",

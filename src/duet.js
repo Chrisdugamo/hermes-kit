@@ -11,7 +11,7 @@ import { watching } from "./despertar.js";
 import { DUET_NAME, isDuetName, isManagerName, MANAGER_KEY, MANAGER_LABEL } from "./manager.js";
 import { MEMORY_INSTRUCTIONS } from "./memory.js";
 import { registerMemoryTools } from "./memory-tools.js";
-import { CONSULTA_INSTRUCTIONS, MEETING_MANAGER_INSTRUCTIONS, registerTeamTools } from "./team-tools.js";
+import { CONSULTA_INSTRUCTIONS, FILE_RULES, MEETING_MANAGER_INSTRUCTIONS, registerTeamTools } from "./team-tools.js";
 import { deliveriesToReview, registerReviewTool, reviewAfterDelivery } from "./review.js";
 import { agentKey, reviewOf, workedOnIt } from "./expediente.js";
 import { CHAT_CHOICE_LABEL_MAX, CHAT_CHOICES_MAX, PRIORITIES } from "./types.js";
@@ -471,6 +471,7 @@ function instructions(who) {
     "How to work: ask_agent creates a card and tells the agent. get_request with wait_seconds waits for the answer; check_inbox shows everything pending. When an answer arrives, review_answer accept closes the card, reject sends it back with what is missing. send_message is for a short follow-up only.",
     "Owner wants this fast and direct: ask the agent that does the work, not a chain of agents, and give it everything it needs in one request.",
     "Owner reads the board in Spanish, on his phone. Write every title, request, message and reason in plain Spanish.",
+    FILE_RULES,
     "Files: Owner can attach photos, videos and documents in the chat. They come under files with a file_id and a link; get_file shows you a photo, ask_agent with file_ids passes them on to an agent, and reply_to_owner with file_urls sends him one.",
     `Owner also writes to you from the chat of his panel (he picks "Para: ${who.label}"). check_inbox lists those under messages_from_owner; answer there with reply_to_owner.`,
     who.manager ? "Hermes has you opened in a new chat the moment Owner writes to you, an agent asks you for something or an agent answers one of your requests. That chat starts with a short notice only: read the real message with check_inbox or get_request, do it, and answer in Hermes. Nobody reads what you write in that chat." : "Nothing here wakes you up. You only see answers and messages when you call get_request or check_inbox, so call check_inbox at the start of every session.",

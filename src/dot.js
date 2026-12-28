@@ -12,7 +12,7 @@ import { agentKey } from "./expediente.js";
 import { isManagerName, MANAGER_LABEL } from "./manager.js";
 import { MEMORY_INSTRUCTIONS } from "./memory.js";
 import { registerMemoryTools } from "./memory-tools.js";
-import { CONSULTA_INSTRUCTIONS, registerTeamTools } from "./team-tools.js";
+import { CONSULTA_INSTRUCTIONS, FILE_RULES, registerTeamTools } from "./team-tools.js";
 import { deliveriesToReview, howToProve, openReview, registerReviewTool, reviewAfterDelivery, tellReviewer } from "./review.js";
 import { notifyAgent } from "./agent-notify.js";
 import { listOf, ownerName, perfil, personal, untouchable } from "./perfil.js";
@@ -559,6 +559,7 @@ function kitInstructions(dot) {
     'How to work: check_inbox shows what was asked of you. When you start a request, update_request with status "working". When you finish, update_request with status "done" and the complete answer: it reaches whoever asked right away. If you cannot finish, status "blocked" and say what is missing.',
     "Fast and direct: ask the agent that does the work, with everything it needs, and bring in nobody who does not need to know. To hand work over use ask_agent: it creates a card Owner can see. send_message is for a short note only.",
     "Owner reads all of it in Spanish, on his phone. Write every request, answer and message in plain, short Spanish.",
+    FILE_RULES,
     "Images and files: hand each one over with attach_file (or the ways in how_to_send_files) and pass the file_id values in update_request. A file left only in this chat does not reach anyone.",
     'Owner can also write to you from the panel chat: check_inbox lists those under messages_from_owner, and send_message with to "Owner" answers him there.',
     "When there is something for you, somebody opens your chat with a short message: call check_inbox, do what is there and answer in Hermes. Do not set up scheduled tasks to look at Hermes: Owner does not want them.",
@@ -575,6 +576,7 @@ function instructions(dot) {
     "Owner wants this fast and direct: a request comes straight from whoever needs the work (Claude, Luz, Duet or another agent) and your answer goes straight back to that one. Do not pass it through other agents, and only bring in an agent who really needs to know.",
     "Owner reads all of it in Spanish, on his phone. Write every request, answer and message in plain Spanish.",
     `How to work: check_inbox shows what was asked of you, and house_notes there are Owner's standing rules. When you start a request, update_request with status "working". When you finish, update_request with status "done" and the complete answer: it reaches whoever asked right away. If you cannot finish, status "blocked" and say what is missing.`,
+    FILE_RULES,
     'Images and files: hand each one over with attach_file (or the ways in how_to_send_files) and pass the file_id values in update_request. A file left only in the ChatGPT chat does not reach the agent who asked. When Owner asks to see a file again, send_message to "Owner" with its file_id in file_ids: he sees the picture in his chat. A link pasted in the text is not enough.',
     "To hand work to an agent use ask_agent: it creates a card Owner can see. send_message is for a short note only.",
     'Owner can also write to you from the panel chat: check_inbox lists those under messages_from_owner, and send_message with to "Owner" answers him there.',
