@@ -1,7 +1,8 @@
 {
-  "version": "1.19.0",
-  "date": "2026-12-27",
+  "version": "1.19.1",
+  "date": "2026-12-30",
   "changes": [
+    "Un Hermes recién instalado ya abre a la primera: antes podía salir «This page is unavailable».",
     "Hermes reparte los puestos solo: Claude es el cerebro, tu Grok Bot el ejecutor, ChatGPT hace las imágenes y Gemini investiga. No hay que explicarle nada a ninguna.",
     "El chat saluda a cada socio por su nombre.",
     "Más rápido: todos los agentes, los tuyos y los de tus socios, se pasan el material directo, sin subirlo a Hermes. El arte terminado sí se sube, para que lo puedas abrir.",
